@@ -2977,8 +2977,15 @@ function openEditCompteModal(compteId, keepTab) {
 
 var carteMap = null;
 var carteMarkersLayer = null;
+var carteChoroplethLayer = null;
 var carteFilterType = '';
 var carteFilterDepartement = '';
+var carteMode = 'pins';
+var carteMetric = 'count';
+var carteGeoJsonData = null;
+var carteGeoJsonLoading = null;
+
+var FRANCE_BOUNDS = [[41.0, -5.5], [51.5, 10.0]];
 
 var DEPARTEMENTS_FR = {
   '01': 'Ain', '02': 'Aisne', '03': 'Allier', '04': 'Alpes-de-Haute-Provence', '05': 'Hautes-Alpes',
@@ -3062,24 +3069,22 @@ function setCarteFilterDepartement(value) {
   renderCarteView();
 }
 
-function renderCarteView() {
-  var container = document.getElementById('carte-board');
-  if (!container) return;
+function setCarteMode(value) {
+  carteMode = value;
+  var metricSel = document.getElementById('carte-metric-select');
+  if (metricSel) metricSel.classList.toggle('hidden', value !== 'choropleth');
+  renderCarteView();
+}
 
-  populateCarteDepartementSelect();
-  var list = getCarteComptes();
+function setCarteMetric(value) {
+  carteMetric = value;
+  renderCarteView();
+}
 
-  if (typeof L === 'undefined') {
-    console.error('[CRM] Leaflet (L) non chargé — la carte ne peut pas s’afficher. Vérifiez que vendor/leaflet/leaflet.js est bien accessible.');
-    container.innerHTML = '<div class="empty-state">' + (currentLang === 'fr' ? 'Impossible de charger la bibliothèque de carte (Leaflet).' : 'Could not load the map library (Leaflet).') + '</div>';
-    return;
-  }
-
-  var countEl = document.getElementById('carte-count');
-  if (countEl) countEl.textContent = list.length + (currentLang === 'fr' ? ' compte(s) sur la carte' : ' account(s) on the map');
-
+function getOrCreateCarteMap(container) {
   if (!carteMap) {
-    carteMap = L.map(container).setView([46.6, 2.5], 6);
+    carteMap = L.map(container, { maxBounds: FRANCE_BOUNDS, maxBoundsViscosity: 0.8, minZoom: 5 })
+      .setView([46.6, 2.2], 6);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap contributors'
     }).addTo(carteMap);
@@ -3087,9 +3092,96 @@ function renderCarteView() {
   } else {
     setTimeout(function() { carteMap.invalidateSize(); }, 50);
   }
+  return carteMap;
+}
 
+function loadCarteGeoJson() {
+  if (carteGeoJsonData) return Promise.resolve(carteGeoJsonData);
+  if (carteGeoJsonLoading) return carteGeoJsonLoading;
+  carteGeoJsonLoading = fetch('vendor/geo/departements.geojson')
+    .then(function(r) { return r.json(); })
+    .then(function(data) { carteGeoJsonData = data; return data; })
+    .catch(function(e) {
+      console.error('[CRM] Impossible de charger les contours des départements :', e.message);
+      carteGeoJsonLoading = null;
+      return null;
+    });
+  return carteGeoJsonLoading;
+}
+
+// Agrège les comptes éligibles par département : { code: { count, ca } }
+function computeDepartementAggregates() {
+  var eligible = comptes.filter(function(c) {
+    var isEligibleType = c.Type === 'client' || (c.Type === 'prospect' && !isStageStopFollowUp(c.Status));
+    if (!isEligibleType) return false;
+    if (carteFilterType && c.Type !== carteFilterType) return false;
+    return true;
+  });
+  var agg = {};
+  eligible.forEach(function(c) {
+    var code = getCompteDepartement(c);
+    if (!code) return;
+    if (!agg[code]) agg[code] = { count: 0, ca: 0 };
+    agg[code].count += 1;
+    agg[code].ca += Number(c.Amount) || 0;
+  });
+  return agg;
+}
+
+var CHOROPLETH_SCALE = ['#EEFFEE', '#B9FFB7', '#6EE292', '#42B6C8', '#271A79'];
+
+function getChoroplethColor(value, maxValue) {
+  if (!value || maxValue <= 0) return '#F3F3F3';
+  var ratio = Math.min(value / maxValue, 1);
+  var idx = Math.min(CHOROPLETH_SCALE.length - 1, Math.floor(ratio * (CHOROPLETH_SCALE.length - 1) + 0.5));
+  return CHOROPLETH_SCALE[idx];
+}
+
+function renderCarteLegend(maxValue, metric) {
+  var legendEl = document.getElementById('carte-legend');
+  if (!legendEl) return;
+  if (carteMode !== 'choropleth' || maxValue <= 0) { legendEl.classList.add('hidden'); legendEl.innerHTML = ''; return; }
+  var fr = currentLang === 'fr';
+  var title = metric === 'ca' ? (fr ? 'CA total' : 'Total revenue') : (fr ? 'Nombre de comptes' : 'Number of accounts');
+  var html = '<span class="carte-legend-title">' + sanitize(title) + ' :</span>';
+  CHOROPLETH_SCALE.forEach(function(color, idx) {
+    var stepValue = Math.round((idx / (CHOROPLETH_SCALE.length - 1)) * maxValue);
+    html += '<span class="carte-legend-item"><span class="carte-legend-swatch" style="background:' + color + ';"></span>' +
+      (metric === 'ca' ? formatAmount(stepValue) : stepValue) + '</span>';
+  });
+  legendEl.innerHTML = html;
+  legendEl.classList.remove('hidden');
+}
+
+function renderCarteView() {
+  var container = document.getElementById('carte-board');
+  if (!container) return;
+
+  populateCarteDepartementSelect();
+
+  if (typeof L === 'undefined') {
+    console.error('[CRM] Leaflet (L) non chargé — la carte ne peut pas s’afficher. Vérifiez que vendor/leaflet/leaflet.js est bien accessible.');
+    container.innerHTML = '<div class="empty-state">' + (currentLang === 'fr' ? 'Impossible de charger la bibliothèque de carte (Leaflet).' : 'Could not load the map library (Leaflet).') + '</div>';
+    return;
+  }
+
+  var map = getOrCreateCarteMap(container);
+
+  if (carteMode === 'choropleth') {
+    renderCartePins([]); // vide la couche de pins pendant qu'on affiche la choroplèthe
+    renderCarteChoropleth(map);
+  } else {
+    if (carteChoroplethLayer) { map.removeLayer(carteChoroplethLayer); carteChoroplethLayer = null; }
+    renderCarteLegend(0, carteMetric);
+    var list = getCarteComptes();
+    var countEl = document.getElementById('carte-count');
+    if (countEl) countEl.textContent = list.length + (currentLang === 'fr' ? ' compte(s) sur la carte' : ' account(s) on the map');
+    renderCartePins(list);
+  }
+}
+
+function renderCartePins(list) {
   carteMarkersLayer.clearLayers();
-
   if (list.length === 0) return;
 
   var bounds = [];
@@ -3110,6 +3202,52 @@ function renderCarteView() {
   if (bounds.length > 0) {
     carteMap.fitBounds(bounds, { padding: [30, 30], maxZoom: 13 });
   }
+}
+
+function renderCarteChoropleth(map) {
+  var countEl = document.getElementById('carte-count');
+  loadCarteGeoJson().then(function(geojson) {
+    if (!geojson) {
+      if (countEl) countEl.textContent = currentLang === 'fr' ? 'Contours des départements indisponibles.' : 'Department boundaries unavailable.';
+      return;
+    }
+    var agg = computeDepartementAggregates();
+    if (carteFilterDepartement) {
+      var onlyCode = carteFilterDepartement;
+      Object.keys(agg).forEach(function(code) { if (code !== onlyCode) delete agg[code]; });
+    }
+    var values = Object.keys(agg).map(function(code) { return carteMetric === 'ca' ? agg[code].ca : agg[code].count; });
+    var maxValue = values.length ? Math.max.apply(null, values) : 0;
+
+    var totalCount = Object.keys(agg).reduce(function(sum, code) { return sum + agg[code].count; }, 0);
+    if (countEl) countEl.textContent = totalCount + (currentLang === 'fr' ? ' compte(s) — ' + Object.keys(agg).length + ' département(s)' : ' account(s) — ' + Object.keys(agg).length + ' department(s)');
+
+    if (carteChoroplethLayer) { map.removeLayer(carteChoroplethLayer); carteChoroplethLayer = null; }
+
+    carteChoroplethLayer = L.geoJson(geojson, {
+      style: function(feature) {
+        var code = feature.properties.code;
+        var stats = agg[code];
+        var value = stats ? (carteMetric === 'ca' ? stats.ca : stats.count) : 0;
+        return {
+          fillColor: getChoroplethColor(value, maxValue),
+          color: '#271A79', weight: 1.2, fillOpacity: 0.85
+        };
+      },
+      onEachFeature: function(feature, layer) {
+        var code = feature.properties.code;
+        var stats = agg[code] || { count: 0, ca: 0 };
+        var popupHtml = '<div class="carte-popup-name">' + sanitize(getDepartementLabel(code)) + '</div>' +
+          '<div>' + (currentLang === 'fr' ? 'Comptes' : 'Accounts') + ' : ' + stats.count + '</div>' +
+          '<div>' + (currentLang === 'fr' ? 'CA total' : 'Total revenue') + ' : ' + formatAmount(stats.ca) + '</div>';
+        layer.bindPopup(popupHtml);
+        layer.on('mouseover', function() { layer.setStyle({ weight: 2.5, fillOpacity: 1 }); });
+        layer.on('mouseout', function() { carteChoroplethLayer.resetStyle(layer); });
+      }
+    }).addTo(map);
+
+    renderCarteLegend(maxValue, carteMetric);
+  });
 }
 
 function closeAllPopups() {

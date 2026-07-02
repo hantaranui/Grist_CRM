@@ -178,6 +178,13 @@
     .carte-board { height: 560px; border-radius: 14px; border: 2px solid var(--color-primary); overflow: hidden; }
     .carte-popup-name { font-weight: 800; color: var(--color-primary); margin-bottom: 4px; }
     .carte-popup-link { color: var(--color-accent-cyan); font-weight: 700; text-decoration: none; font-size: 13px; }
+    .carte-legend {
+      display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 10px 14px;
+      background: var(--color-bg-soft); border-radius: 10px; font-size: 12px; flex-wrap: wrap;
+    }
+    .carte-legend-title { font-weight: 800; color: var(--color-primary); margin-right: 4px; }
+    .carte-legend-item { display: flex; align-items: center; gap: 5px; }
+    .carte-legend-swatch { width: 16px; height: 16px; border-radius: 3px; border: 1px solid rgba(39,26,121,0.3); }
     #kanban-board {
       display: flex; gap: 14px; overflow-x: auto; padding-bottom: 8px;
     }
@@ -516,6 +523,10 @@
 
     <div class="tab-content" id="tab-carte">
       <div class="carte-toolbar">
+        <select id="carte-mode-select" onchange="setCarteMode(this.value)">
+          <option value="pins">📍 Comptes individuels</option>
+          <option value="choropleth">🗺️ Par département</option>
+        </select>
         <select id="carte-type-select" onchange="setCarteFilterType(this.value)">
           <option value="">Tous types</option>
           <option value="prospect">Prospects</option>
@@ -524,9 +535,14 @@
         <select id="carte-departement-select" onchange="setCarteFilterDepartement(this.value)">
           <option value="">Tous départements</option>
         </select>
+        <select id="carte-metric-select" class="hidden" onchange="setCarteMetric(this.value)">
+          <option value="count">Nombre de comptes</option>
+          <option value="ca">CA total (€)</option>
+        </select>
         <span id="carte-count" class="carte-count"></span>
       </div>
       <div id="carte-board" class="carte-board"></div>
+      <div id="carte-legend" class="carte-legend hidden"></div>
     </div>
 
     <div class="tab-content" id="tab-settings">

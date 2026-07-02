@@ -2968,6 +2968,141 @@ function initFicheMap(compte) {
   }, 50);
 }
 
+// =============================================================================
+// CARTE VIEW — Prospects (hors "Perdu") et Clients géolocalisés, filtrables par département
+// =============================================================================
+
+var carteMap = null;
+var carteMarkersLayer = null;
+var carteFilterType = '';
+var carteFilterDepartement = '';
+
+var DEPARTEMENTS_FR = {
+  '01': 'Ain', '02': 'Aisne', '03': 'Allier', '04': 'Alpes-de-Haute-Provence', '05': 'Hautes-Alpes',
+  '06': 'Alpes-Maritimes', '07': 'Ardèche', '08': 'Ardennes', '09': 'Ariège', '10': 'Aube',
+  '11': 'Aude', '12': 'Aveyron', '13': 'Bouches-du-Rhône', '14': 'Calvados', '15': 'Cantal',
+  '16': 'Charente', '17': 'Charente-Maritime', '18': 'Cher', '19': 'Corrèze', '2A': 'Corse-du-Sud',
+  '2B': 'Haute-Corse', '21': 'Côte-d’Or', '22': 'Côtes-d’Armor', '23': 'Creuse', '24': 'Dordogne',
+  '25': 'Doubs', '26': 'Drôme', '27': 'Eure', '28': 'Eure-et-Loir', '29': 'Finistère',
+  '30': 'Gard', '31': 'Haute-Garonne', '32': 'Gers', '33': 'Gironde', '34': 'Hérault',
+  '35': 'Ille-et-Vilaine', '36': 'Indre', '37': 'Indre-et-Loire', '38': 'Isère', '39': 'Jura',
+  '40': 'Landes', '41': 'Loir-et-Cher', '42': 'Loire', '43': 'Haute-Loire', '44': 'Loire-Atlantique',
+  '45': 'Loiret', '46': 'Lot', '47': 'Lot-et-Garonne', '48': 'Lozère', '49': 'Maine-et-Loire',
+  '50': 'Manche', '51': 'Marne', '52': 'Haute-Marne', '53': 'Mayenne', '54': 'Meurthe-et-Moselle',
+  '55': 'Meuse', '56': 'Morbihan', '57': 'Moselle', '58': 'Nièvre', '59': 'Nord',
+  '60': 'Oise', '61': 'Orne', '62': 'Pas-de-Calais', '63': 'Puy-de-Dôme', '64': 'Pyrénées-Atlantiques',
+  '65': 'Hautes-Pyrénées', '66': 'Pyrénées-Orientales', '67': 'Bas-Rhin', '68': 'Haut-Rhin', '69': 'Rhône',
+  '70': 'Haute-Saône', '71': 'Saône-et-Loire', '72': 'Sarthe', '73': 'Savoie', '74': 'Haute-Savoie',
+  '75': 'Paris', '76': 'Seine-Maritime', '77': 'Seine-et-Marne', '78': 'Yvelines', '79': 'Deux-Sèvres',
+  '80': 'Somme', '81': 'Tarn', '82': 'Tarn-et-Garonne', '83': 'Var', '84': 'Vaucluse',
+  '85': 'Vendée', '86': 'Vienne', '87': 'Haute-Vienne', '88': 'Vosges', '89': 'Yonne',
+  '90': 'Territoire de Belfort', '91': 'Essonne', '92': 'Hauts-de-Seine', '93': 'Seine-Saint-Denis',
+  '94': 'Val-de-Marne', '95': 'Val-d’Oise',
+  '971': 'Guadeloupe', '972': 'Martinique', '973': 'Guyane', '974': 'La Réunion', '976': 'Mayotte'
+};
+
+function getDepartementFromZip(zip) {
+  if (!zip) return null;
+  zip = String(zip).trim();
+  if (zip.length < 2) return null;
+  if (zip.indexOf('97') === 0 || zip.indexOf('98') === 0) return zip.slice(0, 3);
+  if (zip.indexOf('20') === 0) {
+    var n = parseInt(zip, 10);
+    return n >= 20200 ? '2B' : '2A';
+  }
+  return zip.slice(0, 2);
+}
+
+function getDepartementLabel(code) {
+  return DEPARTEMENTS_FR[code] ? code + ' — ' + DEPARTEMENTS_FR[code] : code;
+}
+
+function getCarteComptes() {
+  return comptes.filter(function(c) {
+    if (c.Address_Lat == null || c.Address_Lng == null) return false;
+    var isEligibleType = c.Type === 'client' || (c.Type === 'prospect' && !isStageStopFollowUp(c.Status));
+    if (!isEligibleType) return false;
+    if (carteFilterType && c.Type !== carteFilterType) return false;
+    if (carteFilterDepartement && getDepartementFromZip(c.Address_Zip) !== carteFilterDepartement) return false;
+    return true;
+  });
+}
+
+function populateCarteDepartementSelect() {
+  var sel = document.getElementById('carte-departement-select');
+  if (!sel) return;
+  var eligible = comptes.filter(function(c) {
+    return c.Address_Lat != null && c.Address_Lng != null &&
+      (c.Type === 'client' || (c.Type === 'prospect' && !isStageStopFollowUp(c.Status)));
+  });
+  var codes = eligible.map(function(c) { return getDepartementFromZip(c.Address_Zip); }).filter(Boolean);
+  var uniqueCodes = codes.filter(function(v, idx, arr) { return arr.indexOf(v) === idx; }).sort();
+  var current = sel.value;
+  var html = '<option value="">Tous départements</option>';
+  uniqueCodes.forEach(function(code) {
+    html += '<option value="' + code + '"' + (code === current ? ' selected' : '') + '>' + sanitize(getDepartementLabel(code)) + '</option>';
+  });
+  sel.innerHTML = html;
+}
+
+function setCarteFilterType(value) {
+  carteFilterType = value;
+  renderCarteView();
+}
+
+function setCarteFilterDepartement(value) {
+  carteFilterDepartement = value;
+  renderCarteView();
+}
+
+function renderCarteView() {
+  var container = document.getElementById('carte-board');
+  if (!container || typeof L === 'undefined') return;
+
+  populateCarteDepartementSelect();
+  var list = getCarteComptes();
+
+  var countEl = document.getElementById('carte-count');
+  if (countEl) countEl.textContent = list.length + (currentLang === 'fr' ? ' compte(s) sur la carte' : ' account(s) on the map');
+
+  if (!carteMap) {
+    carteMap = L.map(container).setView([46.6, 2.5], 6);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(carteMap);
+    carteMarkersLayer = L.layerGroup().addTo(carteMap);
+  } else {
+    setTimeout(function() { carteMap.invalidateSize(); }, 50);
+  }
+
+  carteMarkersLayer.clearLayers();
+
+  if (list.length === 0) return;
+
+  var bounds = [];
+  list.forEach(function(c) {
+    var color = c.Type === 'client' ? '#42B6C8' : '#22c55e';
+    var marker = L.circleMarker([c.Address_Lat, c.Address_Lng], {
+      radius: 8, fillColor: color, color: '#271A79', weight: 2, fillOpacity: 0.9
+    });
+    var popupHtml = '<div class="carte-popup-name">' + sanitize(c.Name) + '</div>' +
+      '<div>' + sanitize(getAccountTypeLabel(c.Type)) + ' · ' + sanitize(c.Address_City || '') + '</div>' +
+      '<a href="#" class="carte-popup-link" onclick="closeAllPopups(); openEditCompteModal(' + c.id + '); return false;">' +
+      (currentLang === 'fr' ? 'Ouvrir la fiche →' : 'Open record →') + '</a>';
+    marker.bindPopup(popupHtml);
+    marker.addTo(carteMarkersLayer);
+    bounds.push([c.Address_Lat, c.Address_Lng]);
+  });
+
+  if (bounds.length > 0) {
+    carteMap.fitBounds(bounds, { padding: [30, 30], maxZoom: 13 });
+  }
+}
+
+function closeAllPopups() {
+  if (carteMap) carteMap.closePopup();
+}
+
 function renderCompteModal(compte) {
   var html = '<div class="modal-overlay" onclick="if(event.target===this) closeModal()">';
   html += '<div class="modal modal-large' + (modalExpanded ? ' modal-expanded' : '') + '">';
@@ -4031,6 +4166,7 @@ function refreshAllViews() {
   else if (currentTab === 'table') renderTableView();
   else if (currentTab === 'relances') renderRelancesView();
   else if (currentTab === 'stats') renderStatsView();
+  else if (currentTab === 'carte') renderCarteView();
   else if (currentTab === 'settings') renderSettingsView();
 }
 

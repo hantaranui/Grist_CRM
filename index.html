@@ -169,6 +169,15 @@
       padding: 9px 10px; border: 2px solid var(--color-border); border-radius: var(--radius-md); font-size: 14px; font-family: inherit; background: white;
     }
     .kanban-show-all-toggle { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--color-text-muted); cursor: pointer; white-space: nowrap; }
+
+    .carte-toolbar { display: flex; gap: 12px; align-items: center; margin-bottom: 16px; flex-wrap: wrap; }
+    .carte-toolbar select {
+      padding: 9px 10px; border: 2px solid var(--color-border); border-radius: var(--radius-md); font-size: 14px; font-family: inherit; background: white;
+    }
+    .carte-count { font-size: 13px; color: var(--color-text-muted); }
+    .carte-board { height: 560px; border-radius: 14px; border: 2px solid var(--color-primary); overflow: hidden; }
+    .carte-popup-name { font-weight: 800; color: var(--color-primary); margin-bottom: 4px; }
+    .carte-popup-link { color: var(--color-accent-cyan); font-weight: 700; text-decoration: none; font-size: 13px; }
     #kanban-board {
       display: flex; gap: 14px; overflow-x: auto; padding-bottom: 8px;
     }
@@ -459,6 +468,7 @@
           <button class="tab-btn" data-tab="table" onclick="switchTab('table')">📊 Liste</button>
           <button class="tab-btn" data-tab="relances" onclick="switchTab('relances')">📅 À relancer <span class="tab-badge hidden" id="relance-late-badge"></span></button>
           <button class="tab-btn" data-tab="stats" onclick="switchTab('stats')">📈 Statistiques</button>
+          <button class="tab-btn" data-tab="carte" onclick="switchTab('carte')">🗺️ Carte</button>
           <button class="tab-btn" data-tab="settings" onclick="switchTab('settings')">⚙️ Paramètres</button>
         </div>
       </div>
@@ -503,6 +513,21 @@
 
     <div class="tab-content" id="tab-stats">
       <div id="stats-view"></div>
+    </div>
+
+    <div class="tab-content" id="tab-carte">
+      <div class="carte-toolbar">
+        <select id="carte-type-select" onchange="setCarteFilterType(this.value)">
+          <option value="">Tous types</option>
+          <option value="prospect">Prospects</option>
+          <option value="client">Clients</option>
+        </select>
+        <select id="carte-departement-select" onchange="setCarteFilterDepartement(this.value)">
+          <option value="">Tous départements</option>
+        </select>
+        <span id="carte-count" class="carte-count"></span>
+      </div>
+      <div id="carte-board" class="carte-board"></div>
     </div>
 
     <div class="tab-content" id="tab-settings">

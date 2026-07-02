@@ -896,6 +896,7 @@ async function ensureTables() {
           { id: 'Adresse_Ville', type: 'Text' },
           { id: 'Adresse_Lat', type: 'Numeric' },
           { id: 'Adresse_Lng', type: 'Numeric' },
+          { id: 'Departement', type: 'Text' },
           { id: 'Cree_Le', type: 'Date' },
           { id: 'Email_Status', type: 'Text' },
           { id: 'Email_Sujet', type: 'Text' },
@@ -1129,8 +1130,22 @@ async function ensureTables() {
       if (compteColsGeo.indexOf('Adresse_Lng') === -1) {
         await grist.docApi.applyUserActions([['AddColumn', COMPTES_TABLE, 'Adresse_Lng', { type: 'Numeric' }]]);
       }
+      if (compteColsGeo.indexOf('Departement') === -1) {
+        await grist.docApi.applyUserActions([['AddColumn', COMPTES_TABLE, 'Departement', { type: 'Text' }]]);
+        // Backfill : calcule le département des fiches déjà existantes à partir de leur code postal
+        var compteDataBackfill = await grist.docApi.fetchTable(COMPTES_TABLE);
+        if (compteDataBackfill && compteDataBackfill.id) {
+          var backfillActions = [];
+          for (var bf = 0; bf < compteDataBackfill.id.length; bf++) {
+            var zipBf = compteDataBackfill.Adresse_Code_Postal ? compteDataBackfill.Adresse_Code_Postal[bf] : '';
+            var deptBf = getDepartementFromZip(zipBf);
+            if (deptBf) backfillActions.push(['UpdateRecord', COMPTES_TABLE, compteDataBackfill.id[bf], { Departement: deptBf }]);
+          }
+          if (backfillActions.length) await grist.docApi.applyUserActions(backfillActions);
+        }
+      }
     } catch (e) {
-      console.error('[CRM] Migration Adresse_Lat/Lng ignorée :', e.message);
+      console.error('[CRM] Migration Departement ignorée :', e.message);
     }
 
     showToast(t('tablesCreated'), 'success');
@@ -1215,7 +1230,8 @@ async function loadAllData() {
           Email_Status: compteData.Email_Status ? compteData.Email_Status[i] : 'brouillon',
           Client_Depuis: compteData.Client_Depuis ? compteData.Client_Depuis[i] : null,
           Address_Lat: compteData.Adresse_Lat ? compteData.Adresse_Lat[i] : null,
-          Address_Lng: compteData.Adresse_Lng ? compteData.Adresse_Lng[i] : null
+          Address_Lng: compteData.Adresse_Lng ? compteData.Adresse_Lng[i] : null,
+          Departement: compteData.Departement ? compteData.Departement[i] : ''
         });
       }
     }
@@ -1544,6 +1560,7 @@ async function saveCompteFromModal(compteId) {
   var addressLng = getVal('compte-address-lng', '');
   record.Adresse_Lat = addressLat ? parseFloat(addressLat) : null;
   record.Adresse_Lng = addressLng ? parseFloat(addressLng) : null;
+  record.Departement = getDepartementFromZip(getVal('compte-address-zip', '')) || '';
 
   var contactName = getVal('compte-contact-name', '').trim();
   var contactEmail = getVal('compte-contact-email', '').trim();
@@ -3017,13 +3034,17 @@ function getDepartementLabel(code) {
   return DEPARTEMENTS_FR[code] ? code + ' — ' + DEPARTEMENTS_FR[code] : code;
 }
 
+function getCompteDepartement(c) {
+  return c.Departement || getDepartementFromZip(c.Address_Zip) || '';
+}
+
 function getCarteComptes() {
   return comptes.filter(function(c) {
     if (c.Address_Lat == null || c.Address_Lng == null) return false;
     var isEligibleType = c.Type === 'client' || (c.Type === 'prospect' && !isStageStopFollowUp(c.Status));
     if (!isEligibleType) return false;
     if (carteFilterType && c.Type !== carteFilterType) return false;
-    if (carteFilterDepartement && getDepartementFromZip(c.Address_Zip) !== carteFilterDepartement) return false;
+    if (carteFilterDepartement && getCompteDepartement(c) !== carteFilterDepartement) return false;
     return true;
   });
 }
@@ -3035,7 +3056,7 @@ function populateCarteDepartementSelect() {
     return c.Address_Lat != null && c.Address_Lng != null &&
       (c.Type === 'client' || (c.Type === 'prospect' && !isStageStopFollowUp(c.Status)));
   });
-  var codes = eligible.map(function(c) { return getDepartementFromZip(c.Address_Zip); }).filter(Boolean);
+  var codes = eligible.map(getCompteDepartement).filter(Boolean);
   var uniqueCodes = codes.filter(function(v, idx, arr) { return arr.indexOf(v) === idx; }).sort();
   var current = sel.value;
   var html = '<option value="">Tous départements</option>';
@@ -4292,6 +4313,7 @@ if (!isInsideGrist()) {
     await loadSettings();
     await loadAllData();
     restoreActiveTab();
+    refreshAllViews();
 
     // Synchro live : recharge si la table change ailleurs (autre utilisateur, édition directe Grist)
     if (typeof grist.onRecords === 'function') {

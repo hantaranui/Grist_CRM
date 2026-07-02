@@ -2969,22 +2969,6 @@ function openEditCompteModal(compteId, keepTab) {
   var modalContainer = document.getElementById('modal-container');
   modalContainer.innerHTML = renderCompteModal(compte);
   modalContainer.classList.remove('hidden');
-
-  if (editModalActiveTab === 'fiche' && compte.Address_Lat != null && compte.Address_Lng != null) {
-    initFicheMap(compte);
-  }
-}
-
-function initFicheMap(compte) {
-  var mapEl = document.getElementById('fiche-map-' + compte.id);
-  if (!mapEl || typeof L === 'undefined') return;
-  setTimeout(function() {
-    var map = L.map(mapEl, { attributionControl: false }).setView([compte.Address_Lat, compte.Address_Lng], 15);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
-    L.circleMarker([compte.Address_Lat, compte.Address_Lng], {
-      radius: 9, fillColor: '#42B6C8', color: '#271A79', weight: 2, fillOpacity: 0.9
-    }).addTo(map);
-  }, 50);
 }
 
 // =============================================================================
@@ -3261,9 +3245,6 @@ function renderFicheTab(compte) {
   var addressRowsHtml = ficheRow(t('fieldAddressStreet'), compte.Address_Street) +
     ficheRow(t('fieldAddressZip'), compte.Address_Zip) +
     ficheRow(t('fieldAddressCity'), compte.Address_City);
-  if (compte.Address_Lat != null && compte.Address_Lng != null) {
-    addressRowsHtml += '<div id="fiche-map-' + compte.id + '" class="fiche-map"></div>';
-  }
   html += ficheCard('📍', fr ? 'Adresse' : 'Address', addressRowsHtml);
 
   html += ficheCard('🏷️', fr ? 'Catégorisation' : 'Categorization',

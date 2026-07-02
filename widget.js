@@ -2977,7 +2977,6 @@ function openEditCompteModal(compteId, keepTab) {
 
 var carteMap = null;
 var carteMarkersLayer = null;
-var carteChoroplethLayer = null;
 var carteFilterType = '';
 var carteFilterDepartement = '';
 var carteMode = 'pins';
@@ -3072,7 +3071,12 @@ function setCarteFilterDepartement(value) {
 function setCarteMode(value) {
   carteMode = value;
   var metricSel = document.getElementById('carte-metric-select');
-  if (metricSel) metricSel.classList.toggle('hidden', value !== 'choropleth');
+  var deptSel = document.getElementById('carte-departement-select');
+  if (metricSel) metricSel.classList.toggle('hidden', value !== 'region');
+  if (deptSel) deptSel.classList.toggle('hidden', value === 'region');
+  document.getElementById('carte-board').classList.toggle('hidden', value === 'region');
+  document.getElementById('carte-region-wrap').classList.toggle('hidden', value !== 'region');
+  document.getElementById('carte-domtom-chips').classList.toggle('hidden', value !== 'region');
   renderCarteView();
 }
 
@@ -3095,69 +3099,112 @@ function getOrCreateCarteMap(container) {
   return carteMap;
 }
 
-function loadCarteGeoJson() {
-  if (carteGeoJsonData) return Promise.resolve(carteGeoJsonData);
-  if (carteGeoJsonLoading) return carteGeoJsonLoading;
-  carteGeoJsonLoading = fetch('vendor/geo/departements.geojson')
+// Correspondance code département -> code région INSEE (regions.geojson, métropole + Corse)
+var DEPARTEMENT_TO_REGION_CODE = {
+  '75': '11', '77': '11', '78': '11', '91': '11', '92': '11', '93': '11', '94': '11', '95': '11',
+  '18': '24', '28': '24', '36': '24', '37': '24', '41': '24', '45': '24',
+  '21': '27', '25': '27', '39': '27', '58': '27', '70': '27', '71': '27', '89': '27', '90': '27',
+  '14': '28', '27': '28', '50': '28', '61': '28', '76': '28',
+  '02': '32', '59': '32', '60': '32', '62': '32', '80': '32',
+  '08': '44', '10': '44', '51': '44', '52': '44', '54': '44', '55': '44', '57': '44', '67': '44', '68': '44', '88': '44',
+  '44': '52', '49': '52', '53': '52', '72': '52', '85': '52',
+  '22': '53', '29': '53', '35': '53', '56': '53',
+  '16': '75', '17': '75', '19': '75', '23': '75', '24': '75', '33': '75', '40': '75', '47': '75', '64': '75', '79': '75', '86': '75', '87': '75',
+  '09': '76', '11': '76', '12': '76', '30': '76', '31': '76', '32': '76', '34': '76', '46': '76', '48': '76', '65': '76', '66': '76', '81': '76', '82': '76',
+  '01': '84', '03': '84', '07': '84', '15': '84', '26': '84', '38': '84', '42': '84', '43': '84', '63': '84', '69': '84', '73': '84', '74': '84',
+  '04': '93', '05': '93', '06': '93', '13': '93', '83': '93', '84': '93',
+  '2A': '94', '2B': '94'
+};
+
+var DOM_REGIONS = [
+  { code: '971', name: 'Guadeloupe' },
+  { code: '972', name: 'Martinique' },
+  { code: '973', name: 'Guyane' },
+  { code: '974', name: 'La Réunion' },
+  { code: '976', name: 'Mayotte' }
+];
+
+function loadCarteGeoJson(url, cacheKey) {
+  carteGeoJsonData = carteGeoJsonData || {};
+  carteGeoJsonLoading = carteGeoJsonLoading || {};
+  if (carteGeoJsonData[cacheKey]) return Promise.resolve(carteGeoJsonData[cacheKey]);
+  if (carteGeoJsonLoading[cacheKey]) return carteGeoJsonLoading[cacheKey];
+  carteGeoJsonLoading[cacheKey] = fetch(url)
     .then(function(r) { return r.json(); })
-    .then(function(data) { carteGeoJsonData = data; return data; })
+    .then(function(data) { carteGeoJsonData[cacheKey] = data; return data; })
     .catch(function(e) {
-      console.error('[CRM] Impossible de charger les contours des départements :', e.message);
-      carteGeoJsonLoading = null;
+      console.error('[CRM] Impossible de charger ' + url + ' :', e.message);
+      carteGeoJsonLoading[cacheKey] = null;
       return null;
     });
-  return carteGeoJsonLoading;
+  return carteGeoJsonLoading[cacheKey];
 }
 
-// Agrège les comptes éligibles par département : { code: { count, ca } }
-function computeDepartementAggregates() {
+// Agrège les comptes éligibles par région (métropole) et par DOM-TOM : { regionCode: { count, ca } }
+function computeRegionAggregates() {
   var eligible = comptes.filter(function(c) {
     var isEligibleType = c.Type === 'client' || (c.Type === 'prospect' && !isStageStopFollowUp(c.Status));
     if (!isEligibleType) return false;
     if (carteFilterType && c.Type !== carteFilterType) return false;
     return true;
   });
-  var agg = {};
+  var regionAgg = {};
+  var domAgg = {};
   eligible.forEach(function(c) {
-    var code = getCompteDepartement(c);
-    if (!code) return;
-    if (!agg[code]) agg[code] = { count: 0, ca: 0 };
-    agg[code].count += 1;
-    agg[code].ca += Number(c.Amount) || 0;
+    var deptCode = getCompteDepartement(c);
+    if (!deptCode) return;
+    var amount = Number(c.Amount) || 0;
+    var domMatch = DOM_REGIONS.find(function(d) { return d.code === deptCode; });
+    if (domMatch) {
+      if (!domAgg[deptCode]) domAgg[deptCode] = { count: 0, ca: 0 };
+      domAgg[deptCode].count += 1;
+      domAgg[deptCode].ca += amount;
+      return;
+    }
+    var regionCode = DEPARTEMENT_TO_REGION_CODE[deptCode];
+    if (!regionCode) return;
+    if (!regionAgg[regionCode]) regionAgg[regionCode] = { count: 0, ca: 0 };
+    regionAgg[regionCode].count += 1;
+    regionAgg[regionCode].ca += amount;
   });
-  return agg;
+  return { regionAgg: regionAgg, domAgg: domAgg };
 }
 
-var CHOROPLETH_SCALE = ['#EEFFEE', '#B9FFB7', '#6EE292', '#42B6C8', '#271A79'];
-
-function getChoroplethColor(value, maxValue) {
-  if (!value || maxValue <= 0) return '#F3F3F3';
-  var ratio = Math.min(value / maxValue, 1);
-  var idx = Math.min(CHOROPLETH_SCALE.length - 1, Math.floor(ratio * (CHOROPLETH_SCALE.length - 1) + 0.5));
-  return CHOROPLETH_SCALE[idx];
+function getTextColorForBackground(hexColor) {
+  var r = parseInt(hexColor.slice(1, 3), 16), g = parseInt(hexColor.slice(3, 5), 16), b = parseInt(hexColor.slice(5, 7), 16);
+  var lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return lum < 0.55 ? '#FFFFFF' : '#1a1a1a';
 }
 
-function renderCarteLegend(maxValue, metric) {
+function renderCarteLegend(minValue, maxValue, metric) {
   var legendEl = document.getElementById('carte-legend');
   if (!legendEl) return;
-  if (carteMode !== 'choropleth' || maxValue <= 0) { legendEl.classList.add('hidden'); legendEl.innerHTML = ''; return; }
+  if (carteMode !== 'region' || maxValue <= 0) { legendEl.classList.add('hidden'); legendEl.innerHTML = ''; return; }
   var fr = currentLang === 'fr';
   var title = metric === 'ca' ? (fr ? 'CA total' : 'Total revenue') : (fr ? 'Nombre de comptes' : 'Number of accounts');
+  var steps = 5;
   var html = '<span class="carte-legend-title">' + sanitize(title) + ' :</span>';
-  CHOROPLETH_SCALE.forEach(function(color, idx) {
-    var stepValue = Math.round((idx / (CHOROPLETH_SCALE.length - 1)) * maxValue);
+  for (var i = 0; i < steps; i++) {
+    var ratio = i / (steps - 1);
+    var color = d3.interpolateBlues(0.15 + ratio * 0.75);
+    var stepValue = Math.round(minValue + ratio * (maxValue - minValue));
     html += '<span class="carte-legend-item"><span class="carte-legend-swatch" style="background:' + color + ';"></span>' +
       (metric === 'ca' ? formatAmount(stepValue) : stepValue) + '</span>';
-  });
+  }
   legendEl.innerHTML = html;
   legendEl.classList.remove('hidden');
 }
 
 function renderCarteView() {
+  populateCarteDepartementSelect();
+
+  if (carteMode === 'region') {
+    renderCarteRegionMap();
+    return;
+  }
+
   var container = document.getElementById('carte-board');
   if (!container) return;
-
-  populateCarteDepartementSelect();
 
   if (typeof L === 'undefined') {
     console.error('[CRM] Leaflet (L) non chargé — la carte ne peut pas s’afficher. Vérifiez que vendor/leaflet/leaflet.js est bien accessible.');
@@ -3165,19 +3212,12 @@ function renderCarteView() {
     return;
   }
 
-  var map = getOrCreateCarteMap(container);
-
-  if (carteMode === 'choropleth') {
-    renderCartePins([]); // vide la couche de pins pendant qu'on affiche la choroplèthe
-    renderCarteChoropleth(map);
-  } else {
-    if (carteChoroplethLayer) { map.removeLayer(carteChoroplethLayer); carteChoroplethLayer = null; }
-    renderCarteLegend(0, carteMetric);
-    var list = getCarteComptes();
-    var countEl = document.getElementById('carte-count');
-    if (countEl) countEl.textContent = list.length + (currentLang === 'fr' ? ' compte(s) sur la carte' : ' account(s) on the map');
-    renderCartePins(list);
-  }
+  getOrCreateCarteMap(container);
+  renderCarteLegend(0, 0, carteMetric);
+  var list = getCarteComptes();
+  var countEl = document.getElementById('carte-count');
+  if (countEl) countEl.textContent = list.length + (currentLang === 'fr' ? ' compte(s) sur la carte' : ' account(s) on the map');
+  renderCartePins(list);
 }
 
 function renderCartePins(list) {
@@ -3204,50 +3244,122 @@ function renderCartePins(list) {
   }
 }
 
-function renderCarteChoropleth(map) {
+function renderCarteRegionMap() {
+  var statusEl = document.getElementById('carte-region-status');
   var countEl = document.getElementById('carte-count');
-  loadCarteGeoJson().then(function(geojson) {
+  if (typeof d3 === 'undefined') {
+    console.error('[CRM] D3.js non chargé — la carte par région ne peut pas s’afficher.');
+    if (statusEl) statusEl.textContent = currentLang === 'fr' ? 'Bibliothèque de carte (D3) indisponible.' : 'Map library (D3) unavailable.';
+    return;
+  }
+
+  loadCarteGeoJson('vendor/geo/regions.geojson', 'regions').then(function(geojson) {
     if (!geojson) {
-      if (countEl) countEl.textContent = currentLang === 'fr' ? 'Contours des départements indisponibles.' : 'Department boundaries unavailable.';
+      if (statusEl) statusEl.textContent = currentLang === 'fr' ? 'Contours des régions indisponibles.' : 'Region boundaries unavailable.';
       return;
     }
-    var agg = computeDepartementAggregates();
-    if (carteFilterDepartement) {
-      var onlyCode = carteFilterDepartement;
-      Object.keys(agg).forEach(function(code) { if (code !== onlyCode) delete agg[code]; });
-    }
-    var values = Object.keys(agg).map(function(code) { return carteMetric === 'ca' ? agg[code].ca : agg[code].count; });
+    if (statusEl) statusEl.style.display = 'none';
+
+    var aggs = computeRegionAggregates();
+    var regionAgg = aggs.regionAgg;
+    var domAgg = aggs.domAgg;
+
+    var metricOf = function(stats) { return carteMetric === 'ca' ? stats.ca : stats.count; };
+    var values = Object.keys(regionAgg).map(function(code) { return metricOf(regionAgg[code]); });
     var maxValue = values.length ? Math.max.apply(null, values) : 0;
+    var minValue = 0;
 
-    var totalCount = Object.keys(agg).reduce(function(sum, code) { return sum + agg[code].count; }, 0);
-    if (countEl) countEl.textContent = totalCount + (currentLang === 'fr' ? ' compte(s) — ' + Object.keys(agg).length + ' département(s)' : ' account(s) — ' + Object.keys(agg).length + ' department(s)');
+    var totalCount = Object.keys(regionAgg).reduce(function(sum, code) { return sum + regionAgg[code].count; }, 0) +
+      Object.keys(domAgg).reduce(function(sum, code) { return sum + domAgg[code].count; }, 0);
+    if (countEl) countEl.textContent = totalCount + (currentLang === 'fr' ? ' compte(s) au total' : ' account(s) total');
 
-    if (carteChoroplethLayer) { map.removeLayer(carteChoroplethLayer); carteChoroplethLayer = null; }
+    var wrap = document.getElementById('carte-region-wrap');
+    var width = wrap.clientWidth || 800;
+    var height = wrap.clientHeight || 560;
 
-    carteChoroplethLayer = L.geoJson(geojson, {
-      style: function(feature) {
-        var code = feature.properties.code;
-        var stats = agg[code];
-        var value = stats ? (carteMetric === 'ca' ? stats.ca : stats.count) : 0;
-        return {
-          fillColor: getChoroplethColor(value, maxValue),
-          color: '#271A79', weight: 1.2, fillOpacity: 0.85
-        };
-      },
-      onEachFeature: function(feature, layer) {
-        var code = feature.properties.code;
-        var stats = agg[code] || { count: 0, ca: 0 };
-        var popupHtml = '<div class="carte-popup-name">' + sanitize(getDepartementLabel(code)) + '</div>' +
-          '<div>' + (currentLang === 'fr' ? 'Comptes' : 'Accounts') + ' : ' + stats.count + '</div>' +
-          '<div>' + (currentLang === 'fr' ? 'CA total' : 'Total revenue') + ' : ' + formatAmount(stats.ca) + '</div>';
-        layer.bindPopup(popupHtml);
-        layer.on('mouseover', function() { layer.setStyle({ weight: 2.5, fillOpacity: 1 }); });
-        layer.on('mouseout', function() { carteChoroplethLayer.resetStyle(layer); });
-      }
-    }).addTo(map);
+    var svg = d3.select('#carte-region-svg');
+    svg.selectAll('*').remove();
+    svg.attr('viewBox', '0 0 ' + width + ' ' + height);
 
-    renderCarteLegend(maxValue, carteMetric);
+    var projection = d3.geoConicConformal().parallels([44, 49]).rotate([-3, 0]);
+    var path = d3.geoPath(projection);
+    projection.fitSize([width - 20, height - 40], geojson);
+
+    var colorScale = function(value) {
+      if (!value || maxValue <= 0) return '#F3F3F3';
+      return d3.interpolateBlues(0.15 + (value / maxValue) * 0.75);
+    };
+
+    var tooltip = d3.select('#carte-region-tooltip');
+    var g = svg.append('g').attr('transform', 'translate(10, 10)');
+
+    g.selectAll('path.region-shape')
+      .data(geojson.features)
+      .join('path')
+      .attr('class', 'region-shape')
+      .attr('d', path)
+      .attr('fill', function(d) {
+        var stats = regionAgg[d.properties.code];
+        return colorScale(stats ? metricOf(stats) : 0);
+      })
+      .on('mousemove', function(event, d) {
+        var stats = regionAgg[d.properties.code] || { count: 0, ca: 0 };
+        tooltip.style('display', 'block')
+          .style('left', (event.offsetX + 14) + 'px')
+          .style('top', (event.offsetY + 8) + 'px')
+          .html('<strong>' + sanitize(d.properties.nom) + '</strong><br>' +
+            (currentLang === 'fr' ? 'Comptes' : 'Accounts') + ' : ' + stats.count + '<br>' +
+            (currentLang === 'fr' ? 'CA' : 'Revenue') + ' : ' + formatAmount(stats.ca));
+      })
+      .on('mouseleave', function() { tooltip.style('display', 'none'); });
+
+    g.selectAll('text.region-label')
+      .data(geojson.features)
+      .join('text')
+      .attr('class', 'region-label')
+      .attr('transform', function(d) { return 'translate(' + path.centroid(d) + ')'; })
+      .attr('dy', '-0.3em')
+      .attr('fill', function(d) {
+        var stats = regionAgg[d.properties.code];
+        return getTextColorForBackground(colorScale(stats ? metricOf(stats) : 0));
+      })
+      .text(function(d) { return d.properties.nom; });
+
+    g.selectAll('text.region-amount')
+      .data(geojson.features)
+      .join('text')
+      .attr('class', 'region-amount')
+      .attr('transform', function(d) { return 'translate(' + path.centroid(d) + ')'; })
+      .attr('dy', '0.9em')
+      .attr('fill', function(d) {
+        var stats = regionAgg[d.properties.code];
+        return getTextColorForBackground(colorScale(stats ? metricOf(stats) : 0));
+      })
+      .text(function(d) {
+        var stats = regionAgg[d.properties.code] || { count: 0, ca: 0 };
+        return carteMetric === 'ca' ? formatAmount(stats.ca) : stats.count + (currentLang === 'fr' ? ' compte(s)' : ' account(s)');
+      });
+
+    renderCarteLegend(minValue, maxValue, carteMetric);
+    renderCarteDomtomChips(domAgg, maxValue);
   });
+}
+
+function renderCarteDomtomChips(domAgg, maxValue) {
+  var chipsEl = document.getElementById('carte-domtom-chips');
+  if (!chipsEl) return;
+  var fr = currentLang === 'fr';
+  var html = DOM_REGIONS.map(function(d) {
+    var stats = domAgg[d.code] || { count: 0, ca: 0 };
+    var value = carteMetric === 'ca' ? stats.ca : stats.count;
+    var bg = value > 0 && maxValue > 0 ? d3.interpolateBlues(0.15 + Math.min(value / maxValue, 1) * 0.75) : '#F3F3F3';
+    var textColor = getTextColorForBackground(bg);
+    return '<div class="carte-domtom-chip" style="background:' + bg + ';color:' + textColor + ';">' +
+      '<div class="carte-domtom-chip-name">' + sanitize(d.name) + '</div>' +
+      '<div class="carte-domtom-chip-value">' + (carteMetric === 'ca' ? formatAmount(stats.ca) : stats.count + (fr ? ' compte(s)' : ' account(s)')) + '</div>' +
+      '</div>';
+  }).join('');
+  chipsEl.innerHTML = html;
 }
 
 function closeAllPopups() {

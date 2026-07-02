@@ -2981,7 +2981,9 @@ function initFicheMap(compte) {
   setTimeout(function() {
     var map = L.map(mapEl, { attributionControl: false }).setView([compte.Address_Lat, compte.Address_Lng], 15);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
-    L.marker([compte.Address_Lat, compte.Address_Lng]).addTo(map);
+    L.circleMarker([compte.Address_Lat, compte.Address_Lng], {
+      radius: 9, fillColor: '#42B6C8', color: '#271A79', weight: 2, fillOpacity: 0.9
+    }).addTo(map);
   }, 50);
 }
 
@@ -3078,10 +3080,16 @@ function setCarteFilterDepartement(value) {
 
 function renderCarteView() {
   var container = document.getElementById('carte-board');
-  if (!container || typeof L === 'undefined') return;
+  if (!container) return;
 
   populateCarteDepartementSelect();
   var list = getCarteComptes();
+
+  if (typeof L === 'undefined') {
+    console.error('[CRM] Leaflet (L) non chargé — la carte ne peut pas s’afficher. Vérifiez que vendor/leaflet/leaflet.js est bien accessible.');
+    container.innerHTML = '<div class="empty-state">' + (currentLang === 'fr' ? 'Impossible de charger la bibliothèque de carte (Leaflet).' : 'Could not load the map library (Leaflet).') + '</div>';
+    return;
+  }
 
   var countEl = document.getElementById('carte-count');
   if (countEl) countEl.textContent = list.length + (currentLang === 'fr' ? ' compte(s) sur la carte' : ' account(s) on the map');

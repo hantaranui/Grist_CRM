@@ -2235,7 +2235,6 @@ function triggerBulkAction(actionType) {
 }
 
 function openBulkActionModal(actionType, recipients) {
-  var webhookConfigured = !!getWebhookUrl();
   var modalContainer = document.getElementById('modal-container');
   var actionLabelText = actionType === 'relance' ? (currentLang === 'fr' ? 'Relance groupée' : 'Bulk follow-up') : (currentLang === 'fr' ? 'Email groupé' : 'Bulk email');
   var defaultTemplateKey = actionType === 'relance' ? 'relance' : 'generique';
@@ -2259,23 +2258,17 @@ function openBulkActionModal(actionType, recipients) {
   html += '</select></label>';
 
   html += '<div class="rgpd-notice" style="background:#EAF6F8;color:#1B5C66;margin-top:10px;">' + (currentLang === 'fr'
-    ? (webhookConfigured
-        ? '✓ En validant, le webhook n8n sera appelé immédiatement avec la liste des destinataires et le contenu personnalisé de chaque email. Les fiches passeront aussi en « À envoyer » pour le suivi.'
-        : '✓ En validant, ces comptes seront marqués « À envoyer » (champ Email_Status), en attendant qu’un webhook n8n soit configuré dans Paramètres.')
-    : (webhookConfigured
-        ? '✓ Confirming will call the n8n webhook immediately with the recipient list and each personalized email. Records will also be marked “To send” for tracking.'
-        : '✓ Confirming will mark these accounts as “To send” (Email_Status field), until an n8n webhook is configured in Settings.')) + '</div>';
+    ? '✓ En validant, ces comptes passeront en « À envoyer » avec le sujet et le corps déjà personnalisés. Configurez un webhook natif Grist (Paramètres du document → Webhooks) sur la table CRM_Comptes pour déclencher l’envoi côté n8n dès ce changement — voir le bouton d’aide ci-dessous.'
+    : '✓ Confirming will mark these accounts as “To send” with the subject/body already personalized. Configure a native Grist webhook (Document Settings → Webhooks) on CRM_Comptes to trigger sending via n8n on this change.') + '</div>';
 
-  if (!webhookConfigured) {
-    html += '<p class="settings-hint" style="margin-top:10px;">' + (currentLang === 'fr'
-      ? 'Pas d’automatisation ? Vous pouvez aussi ouvrir un brouillon dans votre messagerie (tous les destinataires en copie cachée).'
-      : 'No automation? You can also open a draft in your mail client (all recipients in Bcc).') + ' <a href="#" onclick="event.preventDefault(); confirmBulkAction(\'' + actionType + '\');">' + (currentLang === 'fr' ? 'Ouvrir un brouillon' : 'Open a draft') + '</a></p>';
-  }
+  html += '<p class="settings-hint" style="margin-top:10px;">' + (currentLang === 'fr'
+    ? 'Vous pouvez aussi ouvrir un brouillon dans votre messagerie (tous les destinataires en copie cachée), sans passer par n8n.'
+    : 'You can also open a draft in your mail client (all recipients in Bcc), without going through n8n.') + ' <a href="#" onclick="event.preventDefault(); confirmBulkAction(\'' + actionType + '\');">' + (currentLang === 'fr' ? 'Ouvrir un brouillon' : 'Open a draft') + '</a></p>';
 
   html += '</div>';
   html += '<div class="modal-footer">';
   html += '<button class="btn btn-secondary" onclick="closeModal()">' + t('cancel') + '</button>';
-  html += '<button class="btn btn-primary" onclick="confirmBulkQueue(\'' + actionType + '\')">' + (webhookConfigured ? (currentLang === 'fr' ? 'Envoyer via n8n' : 'Send via n8n') : (currentLang === 'fr' ? 'Mettre en file d’attente' : 'Queue for sending')) + '</button>';
+  html += '<button class="btn btn-primary" onclick="confirmBulkQueue(\'' + actionType + '\')">' + (currentLang === 'fr' ? 'Marquer « À envoyer »' : 'Mark “To send”') + '</button>';
   html += '</div></div></div>';
 
   modalContainer.innerHTML = html;
@@ -2292,7 +2285,6 @@ async function confirmBulkQueue(actionType) {
   if (recipients.length === 0) return;
 
   var template = getEmailTemplates()[templateKey];
-  var payloadRecipients = [];
   var actions = recipients.map(function(r) {
     var vars = {
       contact: r.contact.Name || '',
@@ -2302,10 +2294,6 @@ async function confirmBulkQueue(actionType) {
     };
     var subject = fillTemplate(template.subject, vars);
     var body = fillTemplate(template.body, vars);
-    payloadRecipients.push({
-      compteId: r.compte.id, email: r.contact.Email, contact: r.contact.Name, compte: r.compte.Name,
-      subject: subject, body: body
-    });
     return ['UpdateRecord', COMPTES_TABLE, r.compte.id, {
       Email_Status: 'a_envoyer',
       Email_Sujet: subject,
@@ -2322,31 +2310,10 @@ async function confirmBulkQueue(actionType) {
     return;
   }
 
-  var webhookUrl = getWebhookUrl();
-  if (webhookUrl) {
-    try {
-      await fetch(webhookUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          type: actionType === 'relance' ? 'bulk_relance' : 'bulk_email',
-          recipients: payloadRecipients
-        })
-      });
-      showToast(
-        (currentLang === 'fr' ? 'Envoi d\u00e9clench\u00e9 via n8n pour ' + recipients.length + ' destinataire(s)' : 'Send triggered via n8n for ' + recipients.length + ' recipient(s)'),
-        'success'
-      );
-    } catch (e) {
-      console.error('[CRM] Bulk webhook call failed:', e);
-      showToast(currentLang === 'fr' ? 'Fiches mises \u00e0 jour, mais l\u2019appel au webhook n8n a \u00e9chou\u00e9.' : 'Records updated, but the n8n webhook call failed.', 'error', 6000);
-    }
-  } else {
-    showToast(
-      (currentLang === 'fr' ? recipients.length + ' compte(s) marqu\u00e9(s) \u00ab \u00c0 envoyer \u00bb' : recipients.length + ' account(s) marked \u201cTo send\u201d'),
-      'success'
-    );
-  }
+  showToast(
+    (currentLang === 'fr' ? recipients.length + ' compte(s) marqu\u00e9(s) \u00ab \u00c0 envoyer \u00bb — le webhook Grist se charge de l\u2019envoi' : recipients.length + ' account(s) marked \u201cTo send\u201d — the Grist webhook will handle sending'),
+    'success'
+  );
 
   recipients.forEach(function(r) {
     logActivity(actionType === 'relance' ? 'action_bulk_relance' : 'action_bulk_email', r.compte.id, r.compte.Name, r.contact.Name);

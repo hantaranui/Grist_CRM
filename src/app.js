@@ -2,6 +2,11 @@
 // GRIST CRM WIDGET — Gestion Prospects / Clients
 // =============================================================================
 
+import { todayEpoch, daysFromNow, toEpoch, formatDate, epochToInputDate, addDaysToDateInput } from './utils/dates.js';
+import { sanitize, formatAmount, escapeCsv, sanitizeFilename, capitalize, slugifyTypeKey, fillTemplate } from './utils/format.js';
+import { DEPARTEMENTS_FR, getDepartementFromZip, getDepartementLabel, getCompteDepartement } from './utils/geo.js';
+import { getTextColorForBackground } from './utils/colors.js';
+
 // =============================================================================
 // I18N (FR uniquement pour cette version — structure prête pour EN plus tard)
 // =============================================================================
@@ -292,9 +297,6 @@ function updateAccountTypeDraftColor(idx, val) {
   draftAccountTypes[idx].color = val;
 }
 
-function slugifyTypeKey(label) {
-  return (label || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'type';
-}
 
 function addAccountTypeDraft() {
   if (!draftAccountTypes) draftAccountTypes = JSON.parse(JSON.stringify(getAccountTypes()));
@@ -554,11 +556,6 @@ async function saveEmailTemplates() {
   await saveSetting('email_templates', JSON.stringify(customEmailTemplates));
 }
 
-function fillTemplate(str, vars) {
-  return (str || '').replace(/\{(\w+)\}/g, function(match, key) {
-    return vars.hasOwnProperty(key) ? (vars[key] || '') : match;
-  });
-}
 
 function getWebhookUrl() {
   return (_settingsCache.webhook_url && _settingsCache.webhook_url.value) || '';
@@ -683,57 +680,13 @@ function showToast(msg, type, duration) {
   setTimeout(function() { toast.remove(); }, duration || 3000);
 }
 
-function sanitize(str) {
-  if (!str) return '';
-  return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
 
-function toEpoch(dateStr) {
-  if (!dateStr) return null;
-  var d = new Date(dateStr + 'T00:00:00');
-  if (isNaN(d.getTime())) return null;
-  return Math.floor(d.getTime() / 1000);
-}
 
-function formatDate(epoch) {
-  if (!epoch) return '';
-  var d = new Date(epoch * 1000);
-  return d.toLocaleDateString('fr-FR');
-}
 
-function epochToInputDate(epoch) {
-  if (!epoch) return '';
-  var d = new Date(epoch * 1000);
-  var y = d.getFullYear();
-  var m = String(d.getMonth() + 1).padStart(2, '0');
-  var day = String(d.getDate()).padStart(2, '0');
-  return y + '-' + m + '-' + day;
-}
 
-function formatAmount(n) {
-  if (n === null || n === undefined || n === '') return '—';
-  return Number(n).toLocaleString('fr-FR', { maximumFractionDigits: 0 }) + ' €';
-}
 
-function todayEpoch() {
-  var d = new Date();
-  d.setHours(0, 0, 0, 0);
-  return Math.floor(d.getTime() / 1000);
-}
 
-function daysFromNow(epoch) {
-  if (!epoch) return null;
-  return Math.round((epoch - todayEpoch()) / 86400);
-}
 
-function escapeCsv(val) {
-  if (val === null || val === undefined) return '';
-  var s = String(val);
-  if (s.indexOf(',') !== -1 || s.indexOf('"') !== -1 || s.indexOf('\n') !== -1) {
-    return '"' + s.replace(/"/g, '""') + '"';
-  }
-  return s;
-}
 
 // =============================================================================
 // COLUMN MAPPING UTILITIES (cf. GUIDE_MAPPING.md)
@@ -1727,9 +1680,6 @@ async function rgpdDeleteContact(contactId, compteId) {
   }
 }
 
-function sanitizeFilename(s) {
-  return String(s || 'export').replace(/[^a-z0-9]+/gi, '_').toLowerCase();
-}
 
 // =============================================================================
 // CONTRACTS CRUD
@@ -2445,10 +2395,6 @@ function renderCompteCard(compte) {
   return html;
 }
 
-function capitalize(s) {
-  if (!s) return '';
-  return s.charAt(0).toUpperCase() + s.slice(1);
-}
 
 // --- Drag & Drop ---
 var draggedCompteId = null;
@@ -2987,49 +2933,9 @@ var carteGeoJsonLoading = null;
 
 var FRANCE_BOUNDS = [[41.0, -5.5], [51.5, 10.0]];
 
-var DEPARTEMENTS_FR = {
-  '01': 'Ain', '02': 'Aisne', '03': 'Allier', '04': 'Alpes-de-Haute-Provence', '05': 'Hautes-Alpes',
-  '06': 'Alpes-Maritimes', '07': 'Ardèche', '08': 'Ardennes', '09': 'Ariège', '10': 'Aube',
-  '11': 'Aude', '12': 'Aveyron', '13': 'Bouches-du-Rhône', '14': 'Calvados', '15': 'Cantal',
-  '16': 'Charente', '17': 'Charente-Maritime', '18': 'Cher', '19': 'Corrèze', '2A': 'Corse-du-Sud',
-  '2B': 'Haute-Corse', '21': 'Côte-d’Or', '22': 'Côtes-d’Armor', '23': 'Creuse', '24': 'Dordogne',
-  '25': 'Doubs', '26': 'Drôme', '27': 'Eure', '28': 'Eure-et-Loir', '29': 'Finistère',
-  '30': 'Gard', '31': 'Haute-Garonne', '32': 'Gers', '33': 'Gironde', '34': 'Hérault',
-  '35': 'Ille-et-Vilaine', '36': 'Indre', '37': 'Indre-et-Loire', '38': 'Isère', '39': 'Jura',
-  '40': 'Landes', '41': 'Loir-et-Cher', '42': 'Loire', '43': 'Haute-Loire', '44': 'Loire-Atlantique',
-  '45': 'Loiret', '46': 'Lot', '47': 'Lot-et-Garonne', '48': 'Lozère', '49': 'Maine-et-Loire',
-  '50': 'Manche', '51': 'Marne', '52': 'Haute-Marne', '53': 'Mayenne', '54': 'Meurthe-et-Moselle',
-  '55': 'Meuse', '56': 'Morbihan', '57': 'Moselle', '58': 'Nièvre', '59': 'Nord',
-  '60': 'Oise', '61': 'Orne', '62': 'Pas-de-Calais', '63': 'Puy-de-Dôme', '64': 'Pyrénées-Atlantiques',
-  '65': 'Hautes-Pyrénées', '66': 'Pyrénées-Orientales', '67': 'Bas-Rhin', '68': 'Haut-Rhin', '69': 'Rhône',
-  '70': 'Haute-Saône', '71': 'Saône-et-Loire', '72': 'Sarthe', '73': 'Savoie', '74': 'Haute-Savoie',
-  '75': 'Paris', '76': 'Seine-Maritime', '77': 'Seine-et-Marne', '78': 'Yvelines', '79': 'Deux-Sèvres',
-  '80': 'Somme', '81': 'Tarn', '82': 'Tarn-et-Garonne', '83': 'Var', '84': 'Vaucluse',
-  '85': 'Vendée', '86': 'Vienne', '87': 'Haute-Vienne', '88': 'Vosges', '89': 'Yonne',
-  '90': 'Territoire de Belfort', '91': 'Essonne', '92': 'Hauts-de-Seine', '93': 'Seine-Saint-Denis',
-  '94': 'Val-de-Marne', '95': 'Val-d’Oise',
-  '971': 'Guadeloupe', '972': 'Martinique', '973': 'Guyane', '974': 'La Réunion', '976': 'Mayotte'
-};
 
-function getDepartementFromZip(zip) {
-  if (!zip) return null;
-  zip = String(zip).trim();
-  if (zip.length < 2) return null;
-  if (zip.indexOf('97') === 0 || zip.indexOf('98') === 0) return zip.slice(0, 3);
-  if (zip.indexOf('20') === 0) {
-    var n = parseInt(zip, 10);
-    return n >= 20200 ? '2B' : '2A';
-  }
-  return zip.slice(0, 2);
-}
 
-function getDepartementLabel(code) {
-  return DEPARTEMENTS_FR[code] ? code + ' — ' + DEPARTEMENTS_FR[code] : code;
-}
 
-function getCompteDepartement(c) {
-  return c.Departement || getDepartementFromZip(c.Address_Zip) || '';
-}
 
 function getCarteComptes() {
   return comptes.filter(function(c) {
@@ -3171,19 +3077,6 @@ function computeRegionAggregates() {
   return { regionAgg: regionAgg, domAgg: domAgg };
 }
 
-function getTextColorForBackground(color) {
-  var r, g, b;
-  var rgbMatch = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/.exec(color);
-  if (rgbMatch) {
-    r = parseInt(rgbMatch[1], 10); g = parseInt(rgbMatch[2], 10); b = parseInt(rgbMatch[3], 10);
-  } else if (color && color.charAt(0) === '#') {
-    r = parseInt(color.slice(1, 3), 16); g = parseInt(color.slice(3, 5), 16); b = parseInt(color.slice(5, 7), 16);
-  } else {
-    return '#1a1a1a';
-  }
-  var lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  return lum < 0.6 ? '#FFFFFF' : '#1a1a1a';
-}
 
 function renderCarteLegend(minValue, maxValue, metric) {
   var legendEl = document.getElementById('carte-legend');
@@ -3685,12 +3578,6 @@ function refreshNextActionOptions() {
   recalcRelanceDate();
 }
 
-function addDaysToDateInput(dateStr, days) {
-  if (!dateStr) return '';
-  var d = new Date(dateStr + 'T00:00:00');
-  d.setDate(d.getDate() + days);
-  return d.toISOString().slice(0, 10);
-}
 
 function recalcRelanceDate() {
   var type = getVal('compte-type', 'prospect');

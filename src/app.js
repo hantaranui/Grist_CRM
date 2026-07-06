@@ -4046,7 +4046,8 @@ function renderSettingsView() {
     ? 'Actions disponibles pour un prospect, avec délai de relance (en jours) si aucune réponse.'
     : 'Available actions for a prospect, with follow-up delay (days) if no response.') + '</p>';
   html += '<div id="next-actions-list-prospect">' + renderNextActionsList('prospect') + '</div>';
-  html += '<button class="btn btn-primary" onclick="addNextActionDraft(\'prospect\')">+ ' + (currentLang === 'fr' ? 'Ajouter une action' : 'Add an action') + '</button>';
+  html += '<button class="btn btn-secondary" onclick="addNextActionDraft(\'prospect\')">+ ' + (currentLang === 'fr' ? 'Ajouter une action' : 'Add an action') + '</button>';
+  html += '<button class="btn btn-primary" style="margin-left:8px;" onclick="commitNextActions(\'prospect\')">' + t('save') + '</button>';
   html += '</div>';
 
   // Bloc 4 — Prochaines actions Client
@@ -4056,7 +4057,8 @@ function renderSettingsView() {
     ? 'Actions disponibles pour un client (ou ancien client), avec délai de relance (en jours).'
     : 'Available actions for a client (or former client), with follow-up delay (days).') + '</p>';
   html += '<div id="next-actions-list-client">' + renderNextActionsList('client') + '</div>';
-  html += '<button class="btn btn-primary" onclick="addNextActionDraft(\'client\')">+ ' + (currentLang === 'fr' ? 'Ajouter une action' : 'Add an action') + '</button>';
+  html += '<button class="btn btn-secondary" onclick="addNextActionDraft(\'client\')">+ ' + (currentLang === 'fr' ? 'Ajouter une action' : 'Add an action') + '</button>';
+  html += '<button class="btn btn-primary" style="margin-left:8px;" onclick="commitNextActions(\'client\')">' + t('save') + '</button>';
   html += '</div>';
 
   html += '</div>'; // fin .settings-row-2col
@@ -4475,7 +4477,7 @@ Object.assign(window, {
   addAccountTypeDraft, addContact, addContract, addCrmComment, addCrmTask, addCustomField,
   addEquipeMember, addKanbanStatusDraft, addNextActionDraft, cancelCrmCommentEdit, clearRelance,
   closeAllPopups, closeModal, commitAccountTypes, commitEmailTemplates, commitKanbanHideClientDays,
-  commitKanbanStatuses, commitWebhookUrl, confirmBulkAction, confirmBulkQueue, createCompte,
+  commitKanbanStatuses, commitNextActions, commitWebhookUrl, confirmBulkAction, confirmBulkQueue, createCompte,
   deleteCompte, deleteContact, deleteContract, deleteCrmComment, deleteCrmTask, deleteEquipeMember,
   downloadContractFile, editCrmComment, executeContactAction, exportComptesToCsv, exportComptesToPdf,
   exportContactData, handleCsvImport, handleEquipeRoleSelectChange, handleExcelImport,

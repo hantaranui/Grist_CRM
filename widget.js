@@ -4037,13 +4037,15 @@
     html += "<h3>" + (currentLang === "fr" ? "Actions \u2014 Prospects" : "Actions \u2014 Prospects") + "</h3>";
     html += '<p class="settings-hint">' + (currentLang === "fr" ? "Actions disponibles pour un prospect, avec d\xE9lai de relance (en jours) si aucune r\xE9ponse." : "Available actions for a prospect, with follow-up delay (days) if no response.") + "</p>";
     html += '<div id="next-actions-list-prospect">' + renderNextActionsList("prospect") + "</div>";
-    html += `<button class="btn btn-primary" onclick="addNextActionDraft('prospect')">+ ` + (currentLang === "fr" ? "Ajouter une action" : "Add an action") + "</button>";
+    html += `<button class="btn btn-secondary" onclick="addNextActionDraft('prospect')">+ ` + (currentLang === "fr" ? "Ajouter une action" : "Add an action") + "</button>";
+    html += `<button class="btn btn-primary" style="margin-left:8px;" onclick="commitNextActions('prospect')">` + t("save") + "</button>";
     html += "</div>";
     html += '<div class="settings-section">';
     html += "<h3>" + (currentLang === "fr" ? "Actions \u2014 Clients" : "Actions \u2014 Clients") + "</h3>";
     html += '<p class="settings-hint">' + (currentLang === "fr" ? "Actions disponibles pour un client (ou ancien client), avec d\xE9lai de relance (en jours)." : "Available actions for a client (or former client), with follow-up delay (days).") + "</p>";
     html += '<div id="next-actions-list-client">' + renderNextActionsList("client") + "</div>";
-    html += `<button class="btn btn-primary" onclick="addNextActionDraft('client')">+ ` + (currentLang === "fr" ? "Ajouter une action" : "Add an action") + "</button>";
+    html += `<button class="btn btn-secondary" onclick="addNextActionDraft('client')">+ ` + (currentLang === "fr" ? "Ajouter une action" : "Add an action") + "</button>";
+    html += `<button class="btn btn-primary" style="margin-left:8px;" onclick="commitNextActions('client')">` + t("save") + "</button>";
     html += "</div>";
     html += "</div>";
     html += '<div class="settings-section">';
@@ -4428,6 +4430,7 @@
     commitEmailTemplates,
     commitKanbanHideClientDays,
     commitKanbanStatuses,
+    commitNextActions,
     commitWebhookUrl,
     confirmBulkAction,
     confirmBulkQueue,

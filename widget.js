@@ -233,6 +233,15 @@
   var isEditor = false;
   var currentUserEmail = "";
   var currentTab = "kanban";
+  var selectedCompteIds = [];
+  function clearSelectedComptes() {
+    selectedCompteIds.length = 0;
+  }
+  function deselectComptes(idsToRemove) {
+    for (var i = selectedCompteIds.length - 1; i >= 0; i--) {
+      if (idsToRemove.indexOf(selectedCompteIds[i]) !== -1) selectedCompteIds.splice(i, 1);
+    }
+  }
   function setRole(owner, editor) {
     isOwner = owner;
     isEditor = editor;
@@ -1535,6 +1544,276 @@
     }
   }
 
+  // src/actions/contact-actions.js
+  function openExternalLink(url) {
+    var link = document.createElement("a");
+    link.href = url;
+    link.style.display = "none";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  }
+  function triggerContactAction(compteId, actionType) {
+    var compteContacts = getContactsForCompte(compteId);
+    if (compteContacts.length === 0) {
+      showToast(t("noContact"), "error");
+      return;
+    }
+    if (compteContacts.length === 1) {
+      executeContactAction(compteId, compteContacts[0].id, actionType);
+      return;
+    }
+    openChooseContactModal(compteId, actionType, compteContacts);
+  }
+  function openChooseContactModal(compteId, actionType, compteContacts) {
+    var modalContainer = document.getElementById("modal-container");
+    var html = '<div class="modal-overlay" onclick="if(event.target===this) closeModal()">';
+    html += '<div class="modal modal-small">';
+    html += '<div class="modal-header"><h2>' + t("chooseContact") + '</h2><button class="modal-close" onclick="closeModal()">\u2715</button></div>';
+    html += '<div class="modal-body"><div class="sub-list">';
+    compteContacts.forEach(function(c) {
+      html += '<div class="sub-item contact-choice-item" onclick="closeModal(); executeContactAction(' + compteId + ", " + c.id + ", '" + actionType + `')">`;
+      html += '<div class="sub-item-main"><strong>' + sanitize(c.Name) + "</strong>";
+      if (c.Is_Primary) html += ' <span class="badge-primary">Principal</span>';
+      html += '<div class="sub-item-detail">' + [c.Role, c.Email, c.Phone].filter(Boolean).map(sanitize).join(" \xB7 ") + "</div></div>";
+      html += "</div>";
+    });
+    html += "</div></div></div></div>";
+    modalContainer.innerHTML = html;
+    modalContainer.classList.remove("hidden");
+  }
+  function executeContactAction(compteId, contactId, actionType) {
+    var compte = getCompteById(compteId);
+    var contact = contacts.find(function(c) {
+      return c.id === contactId;
+    });
+    if (!compte || !contact) return;
+    if (actionType === "call") {
+      if (!contact.Phone) {
+        showToast(t("noPhone"), "error");
+        return;
+      }
+      openExternalLink("tel:" + contact.Phone.replace(/\s+/g, ""));
+      logActivity("action_call", compteId, compte.Name, contact.Name);
+      showToast(t("actionLogged"), "success");
+      return;
+    }
+    if (!contact.Email) {
+      showToast(t("noEmail"), "error");
+      return;
+    }
+    var templateKey = actionType === "contract" ? "contrat" : actionType === "relance" ? "relance" : actionType === "prospection" ? "prospection" : "generique";
+    var template = getEmailTemplates()[templateKey];
+    var vars = {
+      contact: contact.Name || "",
+      compte: compte.Name || "",
+      responsable: getEquipeMemberName(compte.Responsible) || "",
+      montant: formatAmount(compte.Amount)
+    };
+    var subject = fillTemplate(template.subject, vars);
+    var body = fillTemplate(template.body, vars);
+    var contractFile = null;
+    if (actionType === "contract") {
+      var compteContracts = getContractsForCompte(compteId).filter(function(c) {
+        return c.Fichier_Nom && c.Fichier_Data;
+      });
+      if (compteContracts.length > 0) {
+        contractFile = compteContracts.find(function(c) {
+          return c.Status === "signe";
+        }) || compteContracts[compteContracts.length - 1];
+      }
+    }
+    var mailtoUrl = "mailto:" + encodeURIComponent(contact.Email) + "?subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(body);
+    openExternalLink(mailtoUrl);
+    if (contractFile) {
+      var link = document.createElement("a");
+      link.href = "data:" + (contractFile.Fichier_Type || "application/octet-stream") + ";base64," + contractFile.Fichier_Data;
+      link.download = contractFile.Fichier_Nom;
+      link.click();
+      showToast(
+        "\u{1F4CE} Fichier t\xE9l\xE9charg\xE9 : " + contractFile.Fichier_Nom + " \u2014 pensez \xE0 l'attacher dans votre messagerie",
+        "info",
+        6e3
+      );
+    }
+    var actionLabel = actionType === "contract" ? "action_send_contract" : actionType === "relance" ? "action_relance" : actionType === "prospection" ? "action_prospection" : "action_email";
+    logActivity(actionLabel, compteId, compte.Name, contact.Name);
+    if (!contractFile) showToast(t("actionLogged"), "success");
+    var webhookUrl = getWebhookUrl();
+    if (webhookUrl) {
+      var webhookPayload = {
+        type: actionLabel,
+        compte: compte.Name,
+        contact: contact.Name,
+        email: contact.Email,
+        subject,
+        body
+      };
+      if (contractFile) {
+        webhookPayload.attachment_name = contractFile.Fichier_Nom;
+        webhookPayload.attachment_type = contractFile.Fichier_Type;
+        webhookPayload.attachment_data = contractFile.Fichier_Data;
+      }
+      fetch(webhookUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(webhookPayload)
+      }).catch(function(e) {
+        console.log("[CRM] Webhook call failed:", e.message);
+      });
+    }
+  }
+
+  // src/actions/bulk-actions.js
+  function resolveBulkRecipients(compteIds) {
+    var recipients = [];
+    var skipped = [];
+    compteIds.forEach(function(compteId) {
+      var compte = getCompteById(compteId);
+      if (!compte) return;
+      var contact = getPrimaryContact(compteId);
+      if (!contact || !contact.Email) {
+        skipped.push(compte.Name);
+        return;
+      }
+      recipients.push({ compte, contact });
+    });
+    return { recipients, skipped };
+  }
+  function triggerBulkAction(actionType) {
+    if (selectedCompteIds.length === 0) return;
+    var resolved = resolveBulkRecipients(selectedCompteIds);
+    if (resolved.recipients.length === 0) {
+      showToast("Aucun contact avec email parmi la s\xE9lection.", "error");
+      return;
+    }
+    if (resolved.skipped.length > 0) {
+      showToast("Ignor\xE9 (pas de contact/email) : " + resolved.skipped.join(", "), "info");
+    }
+    openBulkActionModal(actionType, resolved.recipients);
+  }
+  function openBulkActionModal(actionType, recipients) {
+    var modalContainer = document.getElementById("modal-container");
+    var actionLabelText = actionType === "relance" ? "Relance group\xE9e" : "Email group\xE9";
+    var defaultTemplateKey = actionType === "relance" ? "relance" : "generique";
+    var templateLabels = { relance: "Relance", generique: "Email g\xE9n\xE9rique", prospection: "Prospection" };
+    var html = '<div class="modal-overlay" onclick="if(event.target===this) closeModal()">';
+    html += '<div class="modal modal-small">';
+    html += '<div class="modal-header"><h2>' + actionLabelText + '</h2><button class="modal-close" onclick="closeModal()">\u2715</button></div>';
+    html += '<div class="modal-body">';
+    html += '<p style="margin-bottom:12px;">' + recipients.length + " destinataire(s) : " + recipients.map(function(r) {
+      return r.contact.Name;
+    }).join(", ") + "</p>";
+    html += '<label class="form-field"><span>Mod\xE8le d\u2019email</span>';
+    html += '<select id="bulk-template-select">';
+    ["relance", "generique", "prospection"].forEach(function(key) {
+      html += '<option value="' + key + '"' + (key === defaultTemplateKey ? " selected" : "") + ">" + templateLabels[key] + "</option>";
+    });
+    html += "</select></label>";
+    html += '<div class="rgpd-notice" style="background:#EAF6F8;color:#1B5C66;margin-top:10px;">\u2713 En validant, ces comptes passeront en \xAB \xC0 envoyer \xBB avec le sujet et le corps d\xE9j\xE0 personnalis\xE9s. Configurez un webhook natif Grist (Param\xE8tres du document \u2192 Webhooks) sur la table CRM_Comptes pour d\xE9clencher l\u2019envoi c\xF4t\xE9 n8n d\xE8s ce changement \u2014 voir le bouton d\u2019aide ci-dessous.</div>';
+    html += `<p class="settings-hint" style="margin-top:10px;">Vous pouvez aussi ouvrir un brouillon dans votre messagerie (tous les destinataires en copie cach\xE9e), sans passer par n8n. <a href="#" onclick="event.preventDefault(); confirmBulkAction('` + actionType + `');">Ouvrir un brouillon</a></p>`;
+    html += "</div>";
+    html += '<div class="modal-footer">';
+    html += '<button class="btn btn-secondary" onclick="closeModal()">' + t("cancel") + "</button>";
+    html += `<button class="btn btn-primary" onclick="confirmBulkQueue('` + actionType + `')">Marquer \xAB \xC0 envoyer \xBB</button>`;
+    html += "</div></div></div>";
+    modalContainer.innerHTML = html;
+    modalContainer.classList.remove("hidden");
+    window.__pendingBulkRecipients = recipients;
+  }
+  async function confirmBulkQueue(actionType) {
+    var recipients = window.__pendingBulkRecipients || [];
+    var templateKey = getVal("bulk-template-select", actionType === "relance" ? "relance" : "generique");
+    closeModal();
+    if (recipients.length === 0) return;
+    var template = getEmailTemplates()[templateKey];
+    var actions = recipients.map(function(r) {
+      var vars = {
+        contact: r.contact.Name || "",
+        compte: r.compte.Name || "",
+        responsable: getEquipeMemberName(r.compte.Responsible) || "",
+        montant: formatAmount(r.compte.Amount)
+      };
+      var subject = fillTemplate(template.subject, vars);
+      var body = fillTemplate(template.body, vars);
+      return ["UpdateRecord", COMPTES_TABLE, r.compte.id, {
+        Email_Status: "a_envoyer",
+        Email_Sujet: subject,
+        Email_Corps: body,
+        Email_Destinataire: r.contact.Email
+      }];
+    });
+    try {
+      await grist.docApi.applyUserActions(actions);
+    } catch (e) {
+      console.error("[CRM] Bulk queue error:", e);
+      showToast("Erreur lors de la mise \xE0 jour des fiches.", "error");
+      return;
+    }
+    showToast(recipients.length + " compte(s) marqu\xE9(s) \xAB \xC0 envoyer \xBB \u2014 le webhook Grist se charge de l\u2019envoi", "success");
+    recipients.forEach(function(r) {
+      logActivity(actionType === "relance" ? "action_bulk_relance" : "action_bulk_email", r.compte.id, r.compte.Name, r.contact.Name);
+    });
+    window.__pendingBulkRecipients = null;
+    clearSelectedComptes();
+    await loadAllData();
+    renderTableView();
+  }
+  function confirmBulkAction(actionType) {
+    var recipients = window.__pendingBulkRecipients || [];
+    closeModal();
+    if (recipients.length === 0) return;
+    var webhookUrl = getWebhookUrl();
+    var templateKey = actionType === "relance" ? "relance" : "generique";
+    var template = getEmailTemplates()[templateKey];
+    if (webhookUrl) {
+      var payloadRecipients = recipients.map(function(r) {
+        var vars2 = {
+          contact: r.contact.Name || "",
+          compte: r.compte.Name || "",
+          responsable: getEquipeMemberName(r.compte.Responsible) || "",
+          montant: formatAmount(r.compte.Amount)
+        };
+        return {
+          email: r.contact.Email,
+          contact: r.contact.Name,
+          compte: r.compte.Name,
+          subject: fillTemplate(template.subject, vars2),
+          body: fillTemplate(template.body, vars2)
+        };
+      });
+      fetch(webhookUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: actionType === "relance" ? "bulk_relance" : "bulk_email",
+          recipients: payloadRecipients
+        })
+      }).then(function() {
+        showToast("Envoi group\xE9 transmis \xE0 n8n (" + recipients.length + " destinataires)", "success");
+      }).catch(function(e) {
+        console.error("[CRM] Bulk webhook call failed:", e);
+        showToast("Erreur lors de l\u2019envoi au webhook.", "error");
+      });
+    } else {
+      var vars = { contact: "", compte: "", responsable: currentUserEmail || "", montant: "" };
+      var subject = fillTemplate(template.subject, vars);
+      var body = fillTemplate(template.body, vars);
+      var bccList = recipients.map(function(r) {
+        return r.contact.Email;
+      }).join(",");
+      var mailtoUrl = "mailto:?bcc=" + encodeURIComponent(bccList) + "&subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(body);
+      openExternalLink(mailtoUrl);
+      showToast(t("actionLogged"), "success");
+    }
+    recipients.forEach(function(r) {
+      logActivity(actionType === "relance" ? "action_bulk_relance" : "action_bulk_email", r.compte.id, r.compte.Name, r.contact.Name);
+    });
+    window.__pendingBulkRecipients = null;
+    clearSelectedComptes();
+    renderTableView();
+  }
+
   // src/app.js
   var currentLang = "fr";
   var i18n = {
@@ -2121,282 +2400,6 @@
       toast.remove();
     }, duration || 3e3);
   }
-  function openExternalLink(url) {
-    var link = document.createElement("a");
-    link.href = url;
-    link.style.display = "none";
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  }
-  function triggerContactAction(compteId, actionType) {
-    var compteContacts = getContactsForCompte(compteId);
-    if (compteContacts.length === 0) {
-      showToast(t("noContact"), "error");
-      return;
-    }
-    if (compteContacts.length === 1) {
-      executeContactAction(compteId, compteContacts[0].id, actionType);
-      return;
-    }
-    openChooseContactModal(compteId, actionType, compteContacts);
-  }
-  function openChooseContactModal(compteId, actionType, compteContacts) {
-    var modalContainer = document.getElementById("modal-container");
-    var html = '<div class="modal-overlay" onclick="if(event.target===this) closeModal()">';
-    html += '<div class="modal modal-small">';
-    html += '<div class="modal-header"><h2>' + t("chooseContact") + '</h2><button class="modal-close" onclick="closeModal()">\u2715</button></div>';
-    html += '<div class="modal-body"><div class="sub-list">';
-    compteContacts.forEach(function(c) {
-      html += '<div class="sub-item contact-choice-item" onclick="closeModal(); executeContactAction(' + compteId + ", " + c.id + ", '" + actionType + `')">`;
-      html += '<div class="sub-item-main"><strong>' + sanitize(c.Name) + "</strong>";
-      if (c.Is_Primary) html += ' <span class="badge-primary">' + (currentLang === "fr" ? "Principal" : "Primary") + "</span>";
-      html += '<div class="sub-item-detail">' + [c.Role, c.Email, c.Phone].filter(Boolean).map(sanitize).join(" \xB7 ") + "</div></div>";
-      html += "</div>";
-    });
-    html += "</div></div></div></div>";
-    modalContainer.innerHTML = html;
-    modalContainer.classList.remove("hidden");
-  }
-  function executeContactAction(compteId, contactId, actionType) {
-    var compte = getCompteById(compteId);
-    var contact = contacts.find(function(c) {
-      return c.id === contactId;
-    });
-    if (!compte || !contact) return;
-    if (actionType === "call") {
-      if (!contact.Phone) {
-        showToast(t("noPhone"), "error");
-        return;
-      }
-      openExternalLink("tel:" + contact.Phone.replace(/\s+/g, ""));
-      logActivity("action_call", compteId, compte.Name, contact.Name);
-      showToast(t("actionLogged"), "success");
-      return;
-    }
-    if (!contact.Email) {
-      showToast(t("noEmail"), "error");
-      return;
-    }
-    var templateKey = actionType === "contract" ? "contrat" : actionType === "relance" ? "relance" : actionType === "prospection" ? "prospection" : "generique";
-    var template = getEmailTemplates()[templateKey];
-    var vars = {
-      contact: contact.Name || "",
-      compte: compte.Name || "",
-      responsable: getEquipeMemberName(compte.Responsible) || "",
-      montant: formatAmount(compte.Amount)
-    };
-    var subject = fillTemplate(template.subject, vars);
-    var body = fillTemplate(template.body, vars);
-    var contractFile = null;
-    if (actionType === "contract") {
-      var compteContracts = getContractsForCompte(compteId).filter(function(c) {
-        return c.Fichier_Nom && c.Fichier_Data;
-      });
-      if (compteContracts.length > 0) {
-        contractFile = compteContracts.find(function(c) {
-          return c.Status === "signe";
-        }) || compteContracts[compteContracts.length - 1];
-      }
-    }
-    var mailtoUrl = "mailto:" + encodeURIComponent(contact.Email) + "?subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(body);
-    openExternalLink(mailtoUrl);
-    if (contractFile) {
-      var link = document.createElement("a");
-      link.href = "data:" + (contractFile.Fichier_Type || "application/octet-stream") + ";base64," + contractFile.Fichier_Data;
-      link.download = contractFile.Fichier_Nom;
-      link.click();
-      showToast(
-        currentLang === "fr" ? "\u{1F4CE} Fichier t\xE9l\xE9charg\xE9 : " + contractFile.Fichier_Nom + " \u2014 pensez \xE0 l'attacher dans votre messagerie" : "\u{1F4CE} File downloaded: " + contractFile.Fichier_Nom + " \u2014 remember to attach it in your mail client",
-        "info",
-        6e3
-      );
-    }
-    var actionLabel = actionType === "contract" ? "action_send_contract" : actionType === "relance" ? "action_relance" : actionType === "prospection" ? "action_prospection" : "action_email";
-    logActivity(actionLabel, compteId, compte.Name, contact.Name);
-    if (!contractFile) showToast(t("actionLogged"), "success");
-    var webhookUrl = getWebhookUrl();
-    if (webhookUrl) {
-      var webhookPayload = {
-        type: actionLabel,
-        compte: compte.Name,
-        contact: contact.Name,
-        email: contact.Email,
-        subject,
-        body
-      };
-      if (contractFile) {
-        webhookPayload.attachment_name = contractFile.Fichier_Nom;
-        webhookPayload.attachment_type = contractFile.Fichier_Type;
-        webhookPayload.attachment_data = contractFile.Fichier_Data;
-      }
-      fetch(webhookUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(webhookPayload)
-      }).catch(function(e) {
-        console.log("[CRM] Webhook call failed:", e.message);
-      });
-    }
-  }
-  function resolveBulkRecipients(compteIds) {
-    var recipients = [];
-    var skipped = [];
-    compteIds.forEach(function(compteId) {
-      var compte = getCompteById(compteId);
-      if (!compte) return;
-      var contact = getPrimaryContact(compteId);
-      if (!contact || !contact.Email) {
-        skipped.push(compte.Name);
-        return;
-      }
-      recipients.push({ compte, contact });
-    });
-    return { recipients, skipped };
-  }
-  function triggerBulkAction(actionType) {
-    if (selectedCompteIds.length === 0) return;
-    var resolved = resolveBulkRecipients(selectedCompteIds);
-    if (resolved.recipients.length === 0) {
-      showToast(currentLang === "fr" ? "Aucun contact avec email parmi la s\xE9lection." : "No contact with an email in the selection.", "error");
-      return;
-    }
-    if (resolved.skipped.length > 0) {
-      showToast(
-        (currentLang === "fr" ? "Ignor\xE9 (pas de contact/email) : " : "Skipped (no contact/email): ") + resolved.skipped.join(", "),
-        "info"
-      );
-    }
-    openBulkActionModal(actionType, resolved.recipients);
-  }
-  function openBulkActionModal(actionType, recipients) {
-    var modalContainer = document.getElementById("modal-container");
-    var actionLabelText = actionType === "relance" ? currentLang === "fr" ? "Relance group\xE9e" : "Bulk follow-up" : currentLang === "fr" ? "Email group\xE9" : "Bulk email";
-    var defaultTemplateKey = actionType === "relance" ? "relance" : "generique";
-    var templateLabels = {
-      relance: currentLang === "fr" ? "Relance" : "Follow-up",
-      generique: currentLang === "fr" ? "Email g\xE9n\xE9rique" : "Generic email",
-      prospection: currentLang === "fr" ? "Prospection" : "Prospecting"
-    };
-    var html = '<div class="modal-overlay" onclick="if(event.target===this) closeModal()">';
-    html += '<div class="modal modal-small">';
-    html += '<div class="modal-header"><h2>' + sanitize(actionLabelText) + '</h2><button class="modal-close" onclick="closeModal()">\u2715</button></div>';
-    html += '<div class="modal-body">';
-    html += '<p style="margin-bottom:12px;">' + recipients.length + " " + (currentLang === "fr" ? "destinataire(s) :" : "recipient(s):") + " " + recipients.map(function(r) {
-      return sanitize(r.contact.Name);
-    }).join(", ") + "</p>";
-    html += '<label class="form-field"><span>' + (currentLang === "fr" ? "Mod\xE8le d\u2019email" : "Email template") + "</span>";
-    html += '<select id="bulk-template-select">';
-    ["relance", "generique", "prospection"].forEach(function(key) {
-      html += '<option value="' + key + '"' + (key === defaultTemplateKey ? " selected" : "") + ">" + templateLabels[key] + "</option>";
-    });
-    html += "</select></label>";
-    html += '<div class="rgpd-notice" style="background:#EAF6F8;color:#1B5C66;margin-top:10px;">' + (currentLang === "fr" ? "\u2713 En validant, ces comptes passeront en \xAB\xA0\xC0 envoyer\xA0\xBB avec le sujet et le corps d\xE9j\xE0 personnalis\xE9s. Configurez un webhook natif Grist (Param\xE8tres du document \u2192 Webhooks) sur la table CRM_Comptes pour d\xE9clencher l\u2019envoi c\xF4t\xE9 n8n d\xE8s ce changement \u2014 voir le bouton d\u2019aide ci-dessous." : "\u2713 Confirming will mark these accounts as \u201CTo send\u201D with the subject/body already personalized. Configure a native Grist webhook (Document Settings \u2192 Webhooks) on CRM_Comptes to trigger sending via n8n on this change.") + "</div>";
-    html += '<p class="settings-hint" style="margin-top:10px;">' + (currentLang === "fr" ? "Vous pouvez aussi ouvrir un brouillon dans votre messagerie (tous les destinataires en copie cach\xE9e), sans passer par n8n." : "You can also open a draft in your mail client (all recipients in Bcc), without going through n8n.") + ` <a href="#" onclick="event.preventDefault(); confirmBulkAction('` + actionType + `');">` + (currentLang === "fr" ? "Ouvrir un brouillon" : "Open a draft") + "</a></p>";
-    html += "</div>";
-    html += '<div class="modal-footer">';
-    html += '<button class="btn btn-secondary" onclick="closeModal()">' + t("cancel") + "</button>";
-    html += `<button class="btn btn-primary" onclick="confirmBulkQueue('` + actionType + `')">` + (currentLang === "fr" ? "Marquer \xAB\xA0\xC0 envoyer\xA0\xBB" : "Mark \u201CTo send\u201D") + "</button>";
-    html += "</div></div></div>";
-    modalContainer.innerHTML = html;
-    modalContainer.classList.remove("hidden");
-    window.__pendingBulkRecipients = recipients;
-  }
-  async function confirmBulkQueue(actionType) {
-    var recipients = window.__pendingBulkRecipients || [];
-    var templateKey = getVal("bulk-template-select", actionType === "relance" ? "relance" : "generique");
-    closeModal();
-    if (recipients.length === 0) return;
-    var template = getEmailTemplates()[templateKey];
-    var actions = recipients.map(function(r) {
-      var vars = {
-        contact: r.contact.Name || "",
-        compte: r.compte.Name || "",
-        responsable: getEquipeMemberName(r.compte.Responsible) || "",
-        montant: formatAmount(r.compte.Amount)
-      };
-      var subject = fillTemplate(template.subject, vars);
-      var body = fillTemplate(template.body, vars);
-      return ["UpdateRecord", COMPTES_TABLE, r.compte.id, {
-        Email_Status: "a_envoyer",
-        Email_Sujet: subject,
-        Email_Corps: body,
-        Email_Destinataire: r.contact.Email
-      }];
-    });
-    try {
-      await grist.docApi.applyUserActions(actions);
-    } catch (e) {
-      console.error("[CRM] Bulk queue error:", e);
-      showToast(currentLang === "fr" ? "Erreur lors de la mise \xE0 jour des fiches." : "Error updating records.", "error");
-      return;
-    }
-    showToast(
-      currentLang === "fr" ? recipients.length + " compte(s) marqu\xE9(s) \xAB \xC0 envoyer \xBB \u2014 le webhook Grist se charge de l\u2019envoi" : recipients.length + " account(s) marked \u201CTo send\u201D \u2014 the Grist webhook will handle sending",
-      "success"
-    );
-    recipients.forEach(function(r) {
-      logActivity(actionType === "relance" ? "action_bulk_relance" : "action_bulk_email", r.compte.id, r.compte.Name, r.contact.Name);
-    });
-    window.__pendingBulkRecipients = null;
-    selectedCompteIds = [];
-    await loadAllData();
-    renderTableView();
-  }
-  function confirmBulkAction(actionType) {
-    var recipients = window.__pendingBulkRecipients || [];
-    closeModal();
-    if (recipients.length === 0) return;
-    var webhookUrl = getWebhookUrl();
-    var templateKey = actionType === "relance" ? "relance" : "generique";
-    var template = getEmailTemplates()[templateKey];
-    if (webhookUrl) {
-      var payloadRecipients = recipients.map(function(r) {
-        var vars2 = {
-          contact: r.contact.Name || "",
-          compte: r.compte.Name || "",
-          responsable: getEquipeMemberName(r.compte.Responsible) || "",
-          montant: formatAmount(r.compte.Amount)
-        };
-        return {
-          email: r.contact.Email,
-          contact: r.contact.Name,
-          compte: r.compte.Name,
-          subject: fillTemplate(template.subject, vars2),
-          body: fillTemplate(template.body, vars2)
-        };
-      });
-      fetch(webhookUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          type: actionType === "relance" ? "bulk_relance" : "bulk_email",
-          recipients: payloadRecipients
-        })
-      }).then(function() {
-        showToast((currentLang === "fr" ? "Envoi group\xE9 transmis \xE0 n8n (" : "Bulk send forwarded to n8n (") + recipients.length + (currentLang === "fr" ? " destinataires)" : " recipients)"), "success");
-      }).catch(function(e) {
-        console.error("[CRM] Bulk webhook call failed:", e);
-        showToast(currentLang === "fr" ? "Erreur lors de l\u2019envoi au webhook." : "Webhook call failed.", "error");
-      });
-    } else {
-      var vars = { contact: "", compte: "", responsable: currentUserEmail || "", montant: "" };
-      var subject = fillTemplate(template.subject, vars);
-      var body = fillTemplate(template.body, vars);
-      var bccList = recipients.map(function(r) {
-        return r.contact.Email;
-      }).join(",");
-      var mailtoUrl = "mailto:?bcc=" + encodeURIComponent(bccList) + "&subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(body);
-      openExternalLink(mailtoUrl);
-      showToast(t("actionLogged"), "success");
-    }
-    recipients.forEach(function(r) {
-      logActivity(actionType === "relance" ? "action_bulk_relance" : "action_bulk_email", r.compte.id, r.compte.Name, r.contact.Name);
-    });
-    window.__pendingBulkRecipients = null;
-    selectedCompteIds = [];
-    renderTableView();
-  }
   function renderKanbanView() {
     var board = document.getElementById("kanban-board");
     if (!board) return;
@@ -2514,7 +2517,6 @@
   var tableSortAsc = true;
   var tableFilterTypes = [];
   var tableFilterPriorities = [];
-  var selectedCompteIds = [];
   function sortTable(field) {
     if (tableSortField === field) {
       tableSortAsc = !tableSortAsc;
@@ -2559,9 +2561,7 @@
         if (selectedCompteIds.indexOf(id) === -1) selectedCompteIds.push(id);
       });
     } else {
-      selectedCompteIds = selectedCompteIds.filter(function(id) {
-        return visibleIds.indexOf(id) === -1;
-      });
+      deselectComptes(visibleIds);
     }
     renderTableView();
   }
@@ -2588,7 +2588,7 @@
     html += '<span class="bulk-bar-count">' + count + " " + (currentLang === "fr" ? count > 1 ? "fiches s\xE9lectionn\xE9es" : "fiche s\xE9lectionn\xE9e" : count > 1 ? "records selected" : "record selected") + "</span>";
     html += `<button class="btn-action" onclick="triggerBulkAction('email')">\u2709\uFE0F ` + (currentLang === "fr" ? "Envoyer un email group\xE9" : "Send bulk email") + "</button>";
     html += `<button class="btn-action" onclick="triggerBulkAction('relance')">\u23F0 ` + (currentLang === "fr" ? "Relancer en masse" : "Bulk follow-up") + "</button>";
-    html += '<button class="link-btn" onclick="selectedCompteIds = []; renderTableView();">' + (currentLang === "fr" ? "Annuler la s\xE9lection" : "Clear selection") + "</button>";
+    html += '<button class="link-btn" onclick="clearSelectedComptes(); renderTableView();">' + (currentLang === "fr" ? "Annuler la s\xE9lection" : "Clear selection") + "</button>";
     html += "</div>";
     bar.innerHTML = html;
   }
@@ -4457,6 +4457,7 @@
     addNextActionDraft,
     cancelCrmCommentEdit,
     clearRelance,
+    clearSelectedComptes,
     closeAllPopups,
     closeModal,
     commitAccountTypes,

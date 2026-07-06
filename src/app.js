@@ -37,12 +37,23 @@ import { addCrmTask, clearRelance, toggleCrmTask, deleteCrmTask } from './crud/t
 import { buildEquipeRoleOptions, handleEquipeRoleSelectChange, addEquipeMember, deleteEquipeMember } from './crud/equipe.js';
 import { openExternalLink, triggerContactAction, executeContactAction } from './actions/contact-actions.js';
 import { triggerBulkAction, confirmBulkQueue, confirmBulkAction } from './actions/bulk-actions.js';
+import {
+  renderKanbanView, renderCompteCard, onKanbanDragStart, onKanbanDragOver, onKanbanDragLeave,
+  onKanbanDrop, setKanbanSearch, setKanbanShowAll, setFilterType
+} from './views/kanban.js';
+import {
+  renderTableView, sortTable, toggleCompteSelection, toggleSelectAllComptes,
+  setTableFilterTypes, setTableFilterPriorities
+} from './views/table.js';
+export { renderTableView };
+import { renderRelancesView } from './views/relances.js';
+import { renderStatsView } from './views/stats.js';
 
 // =============================================================================
 // I18N (FR uniquement pour cette version — structure prête pour EN plus tard)
 // =============================================================================
 
-var currentLang = 'fr';
+export var currentLang = 'fr';
 
 var i18n = {
   fr: {
@@ -178,7 +189,7 @@ var customAccountTypes = null;
 function getAccountTypes() {
   return customAccountTypes || defaultAccountTypes;
 }
-function getAccountTypeLabel(key) {
+export function getAccountTypeLabel(key) {
   var found = getAccountTypes().find(function(t) { return t.key === key; });
   return found ? found.label : key;
 }
@@ -322,7 +333,7 @@ function getNextActions(compteType) {
   if (compteType === 'client' || compteType === 'ancien') return customNextActionsClient || defaultNextActionsClient;
   return customNextActionsProspect || defaultNextActionsProspect;
 }
-function getNextActionLabel(compteType, key) {
+export function getNextActionLabel(compteType, key) {
   if (!key) return '';
   var all = (customNextActionsProspect || defaultNextActionsProspect).concat(customNextActionsClient || defaultNextActionsClient);
   var found = all.find(function(a) { return a.key === key; });
@@ -436,7 +447,7 @@ export function getStatusLabel(key) {
   var found = statuses.find(function(s) { return s.key === key; });
   return found ? found.label : key;
 }
-function getStatusColor(key) {
+export function getStatusColor(key) {
   var statuses = getKanbanStatuses();
   var found = statuses.find(function(s) { return s.key === key; });
   return found ? found.color : '#94a3b8';
@@ -503,7 +514,7 @@ async function saveWebhookUrl(url) {
   await saveSetting('webhook_url', url);
 }
 
-function getKanbanHideClientDays() {
+export function getKanbanHideClientDays() {
   var v = _settingsCache.kanban_hide_client_days && _settingsCache.kanban_hide_client_days.value;
   var n = parseInt(v, 10);
   return isNaN(n) ? 7 : n;
@@ -752,537 +763,7 @@ export function showToast(msg, type, duration) {
 
 
 
-
-
 // =============================================================================
-// KANBAN VIEW
-// =============================================================================
-
-function renderKanbanView() {
-  var board = document.getElementById('kanban-board');
-  if (!board) return;
-  var statuses = getKanbanStatuses();
-  var filtered = getFilteredComptes();
-  var hideClientDays = getKanbanHideClientDays();
-
-  var html = '';
-  for (var s = 0; s < statuses.length; s++) {
-    var col = statuses[s];
-    var colComptes = filtered.filter(function(c) {
-      if (c.Status !== col.key) return false;
-      if (col.marksAsClient && !kanbanShowAll) {
-        var since = c.Client_Depuis || c.Created_At;
-        if (since && daysFromNow(since) < -hideClientDays) return false;
-      }
-      return true;
-    });
-    html += '<div class="kanban-column">';
-    html += '<div class="kanban-col-header" style="--kanban-col-color:' + col.color + '; border-bottom-color:' + col.color + ';">';
-    html += '<div class="kanban-col-header-left"><span>' + sanitize(col.label) + '</span></div><span class="kanban-count">' + colComptes.length + '</span>';
-    html += '</div>';
-    html += '<div class="kanban-cards" data-status="' + sanitize(col.key) + '" ondragover="onKanbanDragOver(event)" ondrop="onKanbanDrop(event)" ondragleave="onKanbanDragLeave(event)">';
-    for (var i = 0; i < colComptes.length; i++) {
-      html += renderCompteCard(colComptes[i]);
-    }
-    if (colComptes.length === 0) html += '<div class="kanban-empty">' + t('noComptes') + '</div>';
-    html += '</div></div>';
-  }
-  board.innerHTML = html;
-}
-
-function renderCompteCard(compte) {
-  var typeClass = 'type-' + compte.Type;
-  var prioClass = 'dot-' + compte.Priority;
-  var primaryContact = getPrimaryContact(compte.id);
-  var relanceLate = isRelanceOverdue(compte);
-  var relanceSoon = isRelanceUpcoming(compte);
-  var relanceClass = relanceLate ? 'relance-late' : (relanceSoon ? 'relance-soon' : '');
-
-  var html = '<div class="compte-card ' + relanceClass + '" draggable="true" ondragstart="onKanbanDragStart(event, ' + compte.id + ')" onclick="openEditCompteModal(' + compte.id + ')">';
-  html += '<div class="compte-card-top">';
-  html += '<span class="type-badge ' + typeClass + '">' + getAccountTypeLabel(compte.Type) + '</span>';
-  html += '<span class="priority-dot ' + prioClass + '"></span>';
-  html += '</div>';
-  html += '<div class="compte-card-name">' + sanitize(compte.Name) + '</div>';
-  if (primaryContact) html += '<div class="compte-card-contact">👤 ' + sanitize(primaryContact.Name) + '</div>';
-  if (compte.Amount) html += '<div class="compte-card-amount">' + formatAmount(compte.Amount) + '</div>';
-  if (compte.Next_Action) html += '<div class="compte-card-next">→ ' + sanitize(getNextActionLabel(compte.Type, compte.Next_Action)) + '</div>';
-  if (compte.Relance_Date) {
-    html += '<div class="compte-card-relance ' + relanceClass + '">📅 ' + formatDate(compte.Relance_Date) + (relanceLate ? ' (' + t('overdue') + ')' : '') + '</div>';
-  }
-  html += '</div>';
-  return html;
-}
-
-
-// --- Drag & Drop ---
-var draggedCompteId = null;
-
-function onKanbanDragStart(e, compteId) {
-  draggedCompteId = compteId;
-  e.dataTransfer.effectAllowed = 'move';
-}
-
-function onKanbanDragOver(e) {
-  e.preventDefault();
-  e.currentTarget.classList.add('drag-over');
-}
-
-function onKanbanDragLeave(e) {
-  e.currentTarget.classList.remove('drag-over');
-}
-
-async function onKanbanDrop(e) {
-  e.preventDefault();
-  e.currentTarget.classList.remove('drag-over');
-  var newStatus = e.currentTarget.getAttribute('data-status');
-  if (!draggedCompteId || !newStatus) return;
-  var compte = getCompteById(draggedCompteId);
-  if (!compte || compte.Status === newStatus) { draggedCompteId = null; return; }
-  try {
-    var statutCol = getColumnName('comptes', 'status');
-    var record = {};
-    record[statutCol] = newStatus;
-
-    var newStage = getKanbanStatuses().find(function(s) { return s.key === newStatus; });
-    var converted = false;
-    if (newStage && newStage.marksAsClient && compte.Type === 'prospect') {
-      setField(record, 'comptes', 'type', 'client');
-      record.Client_Depuis = Math.floor(Date.now() / 1000);
-      converted = true;
-    }
-
-    await grist.docApi.applyUserActions([['UpdateRecord', COMPTES_TABLE, draggedCompteId, record]]);
-    logActivity('status_changed', draggedCompteId, compte.Name, getStatusLabel(compte.Status) + ' → ' + getStatusLabel(newStatus));
-    if (converted) {
-      logActivity('compte_converted_to_client', draggedCompteId, compte.Name, '');
-      showToast(currentLang === 'fr' ? '🤝 ' + compte.Name + ' est maintenant client !' : '🤝 ' + compte.Name + ' is now a client!', 'success');
-    } else {
-      showToast(t('compteMoved'), 'success');
-    }
-    await loadAllData();
-  } catch (err) {
-    console.error('[CRM] Error moving compte:', err);
-  }
-  draggedCompteId = null;
-}
-
-function setKanbanSearch(value) {
-  setKanbanSearchState(value);
-  renderKanbanView();
-}
-
-function setKanbanShowAll(checked) {
-  setKanbanShowAllState(checked);
-  renderKanbanView();
-}
-
-function setFilterType(value) {
-  setCurrentFilterType(value || null);
-  refreshAllViews();
-}
-
-// =============================================================================
-// TABLE VIEW (liste avec recherche, tri, filtres avancés, sélection multiple)
-// =============================================================================
-
-var tableSortField = null;
-var tableSortAsc = true;
-var tableFilterTypes = [];
-var tableFilterPriorities = [];
-function sortTable(field) {
-  if (tableSortField === field) { tableSortAsc = !tableSortAsc; }
-  else { tableSortField = field; tableSortAsc = true; }
-  renderTableView();
-}
-
-// Remplit les <select> Statut et Responsable avec les valeurs réellement disponibles
-function populateTableFilterOptions() {
-  var statusSelect = document.getElementById('table-filter-status');
-  if (statusSelect) {
-    var currentVal = statusSelect.value;
-    var html = '<option value="">' + (currentLang === 'fr' ? 'Tous statuts' : 'All statuses') + '</option>';
-    getKanbanStatuses().forEach(function(s) {
-      html += '<option value="' + sanitize(s.key) + '">' + sanitize(s.label) + '</option>';
-    });
-    statusSelect.innerHTML = html;
-    statusSelect.value = currentVal;
-  }
-  var respSelect = document.getElementById('table-filter-responsible');
-  if (respSelect) {
-    var currentRespVal = respSelect.value;
-    var html2 = '<option value="">' + (currentLang === 'fr' ? 'Tous responsables' : 'All owners') + '</option>';
-    equipe.forEach(function(m) {
-      html2 += '<option value="' + m.id + '">' + sanitize(m.Nom) + '</option>';
-    });
-    respSelect.innerHTML = html2;
-    respSelect.value = currentRespVal;
-  }
-}
-
-function toggleCompteSelection(compteId, checked) {
-  var idx = selectedCompteIds.indexOf(compteId);
-  if (checked && idx === -1) selectedCompteIds.push(compteId);
-  else if (!checked && idx !== -1) selectedCompteIds.splice(idx, 1);
-  renderBulkActionsBar();
-  updateSelectAllCheckboxState();
-}
-
-function toggleSelectAllComptes(checked, visibleIds) {
-  if (checked) {
-    visibleIds.forEach(function(id) { if (selectedCompteIds.indexOf(id) === -1) selectedCompteIds.push(id); });
-  } else {
-    deselectComptes(visibleIds);
-  }
-  renderTableView();
-}
-
-function updateSelectAllCheckboxState() {
-  var selectAllCb = document.getElementById('select-all-comptes');
-  if (!selectAllCb) return;
-  var rowCbs = document.querySelectorAll('.compte-row-checkbox');
-  var allChecked = rowCbs.length > 0 && Array.prototype.every.call(rowCbs, function(cb) { return cb.checked; });
-  selectAllCb.checked = allChecked;
-}
-
-function renderBulkActionsBar() {
-  var bar = document.getElementById('table-bulk-bar');
-  if (!bar) return;
-  if (selectedCompteIds.length === 0) { bar.innerHTML = ''; bar.classList.add('hidden'); return; }
-  bar.classList.remove('hidden');
-  var count = selectedCompteIds.length;
-  var html = '<div class="bulk-bar">';
-  html += '<span class="bulk-bar-count">' + count + ' ' + (currentLang === 'fr' ? (count > 1 ? 'fiches sélectionnées' : 'fiche sélectionnée') : (count > 1 ? 'records selected' : 'record selected')) + '</span>';
-  html += '<button class="btn-action" onclick="triggerBulkAction(\'email\')">✉️ ' + (currentLang === 'fr' ? 'Envoyer un email groupé' : 'Send bulk email') + '</button>';
-  html += '<button class="btn-action" onclick="triggerBulkAction(\'relance\')">⏰ ' + (currentLang === 'fr' ? 'Relancer en masse' : 'Bulk follow-up') + '</button>';
-  html += '<button class="link-btn" onclick="clearSelectedComptes(); renderTableView();">' + (currentLang === 'fr' ? 'Annuler la sélection' : 'Clear selection') + '</button>';
-  html += '</div>';
-  bar.innerHTML = html;
-}
-
-export function renderTableView() {
-  var container = document.getElementById('table-view');
-  if (!container) return;
-
-  populateTableFilterOptions();
-
-  var searchEl = document.getElementById('table-search');
-  var search = searchEl ? searchEl.value.toLowerCase() : '';
-  var typeFilterEl = document.getElementById('table-filter-type');
-  var typeFilter = typeFilterEl ? typeFilterEl.value : '';
-  var statusFilterEl = document.getElementById('table-filter-status');
-  var statusFilter = statusFilterEl ? statusFilterEl.value : '';
-  var respFilterEl = document.getElementById('table-filter-responsible');
-  var respFilter = respFilterEl ? respFilterEl.value : '';
-
-  var filtered = comptes.filter(function(c) {
-    if (tableFilterTypes.length && tableFilterTypes.indexOf(c.Type) === -1) return false;
-    if (tableFilterPriorities.length && tableFilterPriorities.indexOf(c.Priority) === -1) return false;
-    if (typeFilter && c.Type !== typeFilter) return false;
-    if (statusFilter && c.Status !== statusFilter) return false;
-    if (respFilter && String(c.Responsible) !== respFilter) return false;
-    if (search) {
-      var primaryContact = getPrimaryContact(c.id);
-      var text = [c.Name, getEquipeMemberName(c.Responsible), c.Category, c.Tag, primaryContact ? primaryContact.Name : '', primaryContact ? primaryContact.Email : ''].join(' ').toLowerCase();
-      if (text.indexOf(search) === -1) return false;
-    }
-    return true;
-  });
-
-  if (tableSortField) {
-    var dir = tableSortAsc ? 1 : -1;
-    filtered.sort(function(a, b) {
-      var va, vb;
-      switch (tableSortField) {
-        case 'Name': va = (a.Name || '').toLowerCase(); vb = (b.Name || '').toLowerCase(); break;
-        case 'Type': va = a.Type || ''; vb = b.Type || ''; break;
-        case 'Status': va = getStatusLabel(a.Status); vb = getStatusLabel(b.Status); break;
-        case 'Priority': var po = { high: 0, medium: 1, low: 2 }; va = po[a.Priority] !== undefined ? po[a.Priority] : 3; vb = po[b.Priority] !== undefined ? po[b.Priority] : 3; break;
-        case 'Amount': va = Number(a.Amount) || 0; vb = Number(b.Amount) || 0; break;
-        case 'Relance_Date': va = a.Relance_Date || 0; vb = b.Relance_Date || 0; break;
-        default: va = ''; vb = '';
-      }
-      if (va < vb) return -1 * dir;
-      if (va > vb) return 1 * dir;
-      return 0;
-    });
-  }
-
-  function sortIcon(field) { return tableSortField === field ? (tableSortAsc ? ' ▲' : ' ▼') : ' ⇅'; }
-  var thStyle = 'cursor:pointer;user-select:none;';
-  var visibleIds = filtered.map(function(c) { return c.id; });
-  var allVisibleSelected = visibleIds.length > 0 && visibleIds.every(function(id) { return selectedCompteIds.indexOf(id) !== -1; });
-
-  var html = '<table class="data-table">';
-  html += '<thead><tr>';
-  html += '<th style="width:32px;"><input type="checkbox" id="select-all-comptes" ' + (allVisibleSelected ? 'checked' : '') + ' onchange="toggleSelectAllComptes(this.checked, ' + JSON.stringify(visibleIds) + ')"></th>';
-  html += '<th style="' + thStyle + '" onclick="sortTable(\'Name\')">' + t('colName') + sortIcon('Name') + '</th>';
-  html += '<th style="' + thStyle + '" onclick="sortTable(\'Type\')">' + t('colType') + sortIcon('Type') + '</th>';
-  html += '<th style="' + thStyle + '" onclick="sortTable(\'Status\')">' + t('colStatus') + sortIcon('Status') + '</th>';
-  html += '<th style="' + thStyle + '" onclick="sortTable(\'Priority\')">' + t('colPriority') + sortIcon('Priority') + '</th>';
-  html += '<th>' + t('colResponsible') + '</th>';
-  html += '<th style="' + thStyle + '" onclick="sortTable(\'Amount\')">' + t('colAmount') + sortIcon('Amount') + '</th>';
-  html += '<th>' + t('colNextAction') + '</th>';
-  html += '<th>' + (currentLang === 'fr' ? 'Date prochaine action' : 'Next action date') + '</th>';
-  html += '<th style="' + thStyle + '" onclick="sortTable(\'Relance_Date\')">' + t('colRelance') + sortIcon('Relance_Date') + '</th>';
-  html += '<th>' + t('colActions') + '</th>';
-  html += '</tr></thead><tbody>';
-
-  for (var i = 0; i < filtered.length; i++) {
-    var c = filtered[i];
-    var relanceLate = isRelanceOverdue(c);
-    var isChecked = selectedCompteIds.indexOf(c.id) !== -1;
-    html += '<tr class="clickable-row ' + (isChecked ? 'row-selected' : '') + '">';
-    html += '<td onclick="event.stopPropagation();"><input type="checkbox" class="compte-row-checkbox" ' + (isChecked ? 'checked' : '') + ' onchange="toggleCompteSelection(' + c.id + ', this.checked)"></td>';
-    html += '<td onclick="openEditCompteModal(' + c.id + ')"><strong>' + sanitize(c.Name) + '</strong></td>';
-    html += '<td onclick="openEditCompteModal(' + c.id + ')"><span class="type-badge type-' + c.Type + '">' + getAccountTypeLabel(c.Type) + '</span></td>';
-    html += '<td onclick="openEditCompteModal(' + c.id + ')"><span class="status-badge" style="background:' + getStatusColor(c.Status) + '22;color:' + getStatusColor(c.Status) + ';">● ' + sanitize(getStatusLabel(c.Status)) + '</span></td>';
-    html += '<td onclick="openEditCompteModal(' + c.id + ')"><span class="priority-dot dot-' + c.Priority + '"></span> ' + t('priority' + capitalize(c.Priority)) + '</td>';
-    html += '<td onclick="openEditCompteModal(' + c.id + ')">' + sanitize(getEquipeMemberName(c.Responsible)) + '</td>';
-    html += '<td onclick="openEditCompteModal(' + c.id + ')">' + formatAmount(c.Amount) + '</td>';
-    html += '<td onclick="openEditCompteModal(' + c.id + ')">' + sanitize(c.Next_Action) + '</td>';
-    html += '<td onclick="openEditCompteModal(' + c.id + ')">' + (c.Next_Action_Date ? formatDate(c.Next_Action_Date) : t('noDate')) + '</td>';
-    html += '<td onclick="openEditCompteModal(' + c.id + ')" style="' + (relanceLate ? 'color:#dc2626;font-weight:700;' : '') + '">' + (c.Relance_Date ? formatDate(c.Relance_Date) : t('noDate')) + '</td>';
-    html += '<td onclick="event.stopPropagation();">';
-    if (isOwner) html += '<button class="btn-icon" onclick="deleteCompte(' + c.id + ')" title="' + t('delete') + '">🗑️</button>';
-    html += '</td></tr>';
-  }
-  if (filtered.length === 0) {
-    html += '<tr><td colspan="11" style="text-align:center;color:#94a3b8;padding:24px;">' + t('noComptes') + '</td></tr>';
-  }
-  html += '</tbody></table>';
-  container.innerHTML = html;
-
-  renderBulkActionsBar();
-}
-
-function setTableFilterTypes(types) {
-  tableFilterTypes = types;
-  renderTableView();
-}
-
-function setTableFilterPriorities(prios) {
-  tableFilterPriorities = prios;
-  renderTableView();
-}
-
-// =============================================================================
-// RELANCES VIEW (onglet dédié)
-// =============================================================================
-
-function renderRelancesView() {
-  var container = document.getElementById('relances-view');
-  if (!container) return;
-
-  var late = [];
-  var soon = [];
-  var later = [];
-
-  getRelanceComptes().forEach(function(c) {
-    var d = daysFromNow(c.Relance_Date);
-    if (d < 0) late.push(c);
-    else if (d <= 7) soon.push(c);
-    else later.push(c);
-  });
-
-  var html = '';
-  html += renderRelanceGroup(currentLang === 'fr' ? '🔴 En retard' : '🔴 Overdue', late, true);
-  html += renderRelanceGroup(currentLang === 'fr' ? '🟡 Cette semaine' : '🟡 This week', soon, false);
-  html += renderRelanceGroup(currentLang === 'fr' ? '⚪ À venir' : '⚪ Upcoming', later, false);
-
-  if (late.length === 0 && soon.length === 0 && later.length === 0) {
-    html = '<div class="empty-state">' + (currentLang === 'fr' ? 'Aucune relance programmée. Ajoutez une date de relance sur une fiche pour la voir apparaître ici.' : 'No reminders scheduled.') + '</div>';
-  }
-
-  container.innerHTML = html;
-}
-
-function renderRelanceGroup(title, list, isLate) {
-  if (list.length === 0) return '';
-  var html = '<div class="relance-group">';
-  html += '<h3 class="relance-group-title">' + sanitize(title) + ' <span class="relance-group-count">' + list.length + '</span></h3>';
-  html += '<div class="relance-list">';
-  for (var i = 0; i < list.length; i++) {
-    var c = list[i];
-    var days = daysFromNow(c.Relance_Date);
-    var daysLabel = days < 0
-      ? Math.abs(days) + (currentLang === 'fr' ? ' j de retard' : ' days overdue')
-      : (days === 0 ? (currentLang === 'fr' ? 'Aujourd\u2019hui' : 'Today') : (currentLang === 'fr' ? 'dans ' + days + ' j' : 'in ' + days + ' d'));
-    html += '<div class="relance-item ' + (isLate ? 'relance-item-late' : '') + '" onclick="openEditCompteModal(' + c.id + ')">';
-    html += '<div class="relance-item-main">';
-    html += '<span class="type-badge type-' + c.Type + '">' + getAccountTypeLabel(c.Type) + '</span>';
-    html += '<strong>' + sanitize(c.Name) + '</strong>';
-    if (c.Next_Action) html += '<span class="relance-item-action">' + sanitize(c.Next_Action) + '</span>';
-    html += '</div>';
-    html += '<div class="relance-item-date">' + formatDate(c.Relance_Date) + ' <span class="relance-days">(' + daysLabel + ')</span></div>';
-    html += '</div>';
-  }
-  html += '</div></div>';
-  return html;
-}
-
-// =============================================================================
-// STATS VIEW (micro-stats / compteurs)
-// =============================================================================
-
-function renderStatsView() {
-  var container = document.getElementById('stats-view');
-  if (!container) return;
-
-  var clients = comptes.filter(function(c) { return c.Type === 'client'; });
-  var prospects = comptes.filter(function(c) { return c.Type === 'prospect'; });
-  var anciens = comptes.filter(function(c) { return c.Type === 'ancien'; });
-
-  var caTotal = clients.reduce(function(sum, c) { return sum + (Number(c.Amount) || getSignedContractsTotal(c.id)); }, 0);
-  var pipelineTotal = prospects.reduce(function(sum, c) { return sum + (Number(c.Amount) || 0); }, 0);
-
-  var relanceLate = comptes.filter(isRelanceOverdue).length;
-  var relancePending = getRelanceComptes().length;
-
-  var html = '<div class="stats-grid">';
-  html += statCard(t('statTotal'), comptes.length, '#64748b');
-  html += statCard(t('statClients'), clients.length, '#22c55e');
-  html += statCard(t('statProspects'), prospects.length, '#3b82f6');
-  html += statCard(t('statAnciens'), anciens.length, '#94a3b8');
-  html += statCard(t('statCA'), formatAmount(caTotal), '#16a34a');
-  html += statCard(t('statPipeline'), formatAmount(pipelineTotal), '#2563eb');
-  html += statCard(t('statRelances'), relancePending, '#f59e0b');
-  html += statCard(t('statRelancesLate'), relanceLate, '#dc2626');
-  html += '</div>';
-
-  html += '<div class="stats-charts">';
-  html += renderPipelineChart(comptes);
-  html += renderPriorityChart();
-  html += renderCAPipelinePieChart();
-  html += '</div>';
-
-  container.innerHTML = html;
-  drawCAPipelinePieChart();
-}
-
-function statCard(label, value, color) {
-  return '<div class="stat-card">' +
-    '<div class="stat-value" style="color:' + (color || 'var(--color-accent-cyan)') + ';">' + value + '</div>' +
-    '<div class="stat-label">' + sanitize(label) + '</div></div>';
-}
-
-function renderPipelineChart(prospects) {
-  var statuses = getKanbanStatuses();
-  var html = '<div class="chart-card"><h4>' + (currentLang === 'fr' ? 'Répartition du pipeline' : 'Pipeline breakdown') + '</h4>';
-  var maxCount = Math.max(1, statuses.map(function(s) { return prospects.filter(function(p) { return p.Status === s.key; }).length; }).reduce(function(a, b) { return Math.max(a, b); }, 0));
-  html += '<div class="bar-chart">';
-  statuses.forEach(function(s) {
-    var count = prospects.filter(function(p) { return p.Status === s.key; }).length;
-    var pct = Math.round((count / maxCount) * 100);
-    html += '<div class="bar-row">';
-    html += '<span class="bar-label">' + sanitize(s.label) + '</span>';
-    html += '<div class="bar-track"><div class="bar-fill" style="width:' + pct + '%;background:' + s.color + ';"></div></div>';
-    html += '<span class="bar-value">' + count + '</span>';
-    html += '</div>';
-  });
-  html += '</div></div>';
-  return html;
-}
-
-function renderPriorityChart() {
-  var prios = [
-    { key: 'high', label: t('priorityHigh'), color: '#ef4444' },
-    { key: 'medium', label: t('priorityMedium'), color: '#f59e0b' },
-    { key: 'low', label: t('priorityLow'), color: '#22c55e' }
-  ];
-  var maxCount = Math.max(1, prios.map(function(p) { return comptes.filter(function(c) { return c.Priority === p.key; }).length; }).reduce(function(a, b) { return Math.max(a, b); }, 0));
-  var html = '<div class="chart-card"><h4>' + (currentLang === 'fr' ? 'Répartition par priorité' : 'By priority') + '</h4>';
-  html += '<div class="bar-chart">';
-  prios.forEach(function(p) {
-    var count = comptes.filter(function(c) { return c.Priority === p.key; }).length;
-    var pct = Math.round((count / maxCount) * 100);
-    html += '<div class="bar-row">';
-    html += '<span class="bar-label">' + sanitize(p.label) + '</span>';
-    html += '<div class="bar-track"><div class="bar-fill" style="width:' + pct + '%;background:' + p.color + ';"></div></div>';
-    html += '<span class="bar-value">' + count + '</span>';
-    html += '</div>';
-  });
-  html += '</div></div>';
-  return html;
-}
-
-function renderCAPipelinePieChart() {
-  return '<div class="chart-card"><h4>' + (currentLang === 'fr' ? 'CA par étape du pipeline' : 'Revenue by pipeline stage') + '</h4>' +
-    '<div style="display:flex;align-items:center;gap:20px;flex-wrap:wrap;">' +
-    '<canvas id="ca-pie-chart" width="180" height="180" style="flex-shrink:0;"></canvas>' +
-    '<div id="ca-pie-legend" style="display:flex;flex-direction:column;gap:7px;font-size:13px;"></div>' +
-    '</div></div>';
-}
-
-function drawCAPipelinePieChart() {
-  var canvas = document.getElementById('ca-pie-chart');
-  if (!canvas || !canvas.getContext) return;
-  var ctx = canvas.getContext('2d');
-  var statuses = getKanbanStatuses();
-
-  var segments = statuses.map(function(s) {
-    var total = comptes
-      .filter(function(c) { return c.Status === s.key; })
-      .reduce(function(sum, c) { return sum + (Number(c.Amount) || 0); }, 0);
-    return { label: s.label, color: s.color, value: total };
-  }).filter(function(s) { return s.value > 0; });
-
-  var grandTotal = segments.reduce(function(sum, s) { return sum + s.value; }, 0);
-
-  var legend = document.getElementById('ca-pie-legend');
-  if (grandTotal === 0) {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.font = '13px Barlow, sans-serif';
-    ctx.fillStyle = '#94a3b8';
-    ctx.textAlign = 'center';
-    ctx.fillText(currentLang === 'fr' ? 'Aucune donnée' : 'No data', 90, 95);
-    return;
-  }
-
-  var cx = canvas.width / 2, cy = canvas.height / 2, r = 78, innerR = 38;
-  var startAngle = -Math.PI / 2;
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-  segments.forEach(function(s) {
-    var slice = (s.value / grandTotal) * 2 * Math.PI;
-    ctx.beginPath();
-    ctx.moveTo(cx, cy);
-    ctx.arc(cx, cy, r, startAngle, startAngle + slice);
-    ctx.closePath();
-    ctx.fillStyle = s.color;
-    ctx.fill();
-    ctx.strokeStyle = '#fff';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    startAngle += slice;
-  });
-
-  // trou central (donut)
-  ctx.beginPath();
-  ctx.arc(cx, cy, innerR, 0, 2 * Math.PI);
-  ctx.fillStyle = '#fff';
-  ctx.fill();
-
-  // total au centre
-  ctx.fillStyle = '#271A79';
-  ctx.font = 'bold 12px Barlow, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(formatAmount(grandTotal), cx, cy);
-
-  // légende
-  if (legend) {
-    legend.innerHTML = segments.map(function(s) {
-      var pct = Math.round((s.value / grandTotal) * 100);
-      return '<div style="display:flex;align-items:center;gap:6px;">' +
-        '<span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:' + s.color + ';flex-shrink:0;"></span>' +
-        '<span style="color:#271A79;font-weight:600;">' + sanitize(s.label) + '</span>' +
-        '<span style="color:#5C5A8A;margin-left:auto;padding-left:8px;">' + formatAmount(s.value) + ' (' + pct + '%)</span>' +
-        '</div>';
-    }).join('');
-  }
-}
-
 // =============================================================================
 // MODAL — FICHE COMPTE (édition complète : infos, contacts, contrats, notes, tâches)
 // =============================================================================

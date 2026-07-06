@@ -6,6 +6,18 @@ import { todayEpoch, daysFromNow, toEpoch, formatDate, epochToInputDate, addDays
 import { sanitize, formatAmount, escapeCsv, sanitizeFilename, capitalize, slugifyTypeKey, fillTemplate } from './utils/format.js';
 import { DEPARTEMENTS_FR, getDepartementFromZip, getDepartementLabel, getCompteDepartement } from './utils/geo.js';
 import { getTextColorForBackground } from './utils/colors.js';
+import {
+  comptes, contacts, contracts, equipe, crmComments, crmTasks, categories, tags, activityLog,
+  currentFilterType, currentFilterPriority, currentFilterCategory, currentFilterTag,
+  kanbanSearch, kanbanShowAll, isOwner, isEditor, currentUserEmail, currentTab,
+  setRole, setCurrentUserEmail, setCurrentFilterType, setKanbanSearchState, setKanbanShowAllState, setCurrentTab
+} from './state.js';
+import {
+  COMPTES_TABLE, CONTACTS_TABLE, CONTRATS_TABLE, COMMENTAIRES_TABLE, TACHES_TABLE, EQUIPE_TABLE,
+  CATEGORIES_TABLE, TAGS_TABLE, CONFIG_TABLE, PARAMETRES_TABLE, JOURNAL_TABLE,
+  DEFAULT_COMPTES_TABLE, DEFAULT_CONTACTS_TABLE, DEFAULT_CONTRATS_TABLE, DEFAULT_EQUIPE_TABLE
+} from './config/tables.js';
+import { columnMapping } from './config/column-mapping.js';
 
 // =============================================================================
 // I18N (FR uniquement pour cette version — structure prête pour EN plus tard)
@@ -128,98 +140,6 @@ function t(key) {
 }
 
 // =============================================================================
-// STATE
-// =============================================================================
-
-var comptes = [];
-var contacts = [];
-var contracts = [];
-var equipe = [];
-var crmComments = [];
-var crmTasks = [];
-var categories = [];
-var tags = [];
-var activityLog = [];
-
-var currentFilterType = null;       // null | 'client' | 'prospect' | 'ancien'
-var currentFilterPriority = null;
-var currentFilterCategory = null;
-var currentFilterTag = null;
-var kanbanSearch = '';
-var kanbanShowAll = false;
-
-var isOwner = false;
-var isEditor = false;
-var currentUserEmail = '';
-
-// =============================================================================
-// TABLE NAMES (defaults — overridable via mapping, see CRM_Config)
-// =============================================================================
-
-var COMPTES_TABLE = 'CRM_Comptes';
-var CONTACTS_TABLE = 'CRM_Contacts';
-var CONTRATS_TABLE = 'CRM_Contrats';
-var COMMENTAIRES_TABLE = 'CRM_Commentaires';
-var TACHES_TABLE = 'CRM_Taches';
-var EQUIPE_TABLE = 'CRM_Equipe';
-var CATEGORIES_TABLE = 'CRM_Categories';
-var TAGS_TABLE = 'CRM_Tags';
-var CONFIG_TABLE = 'CRM_Configuration';
-var PARAMETRES_TABLE = 'CRM_Parametres';
-var JOURNAL_TABLE = 'CRM_JournalActivite';
-
-var DEFAULT_COMPTES_TABLE = 'CRM_Comptes';
-var DEFAULT_CONTACTS_TABLE = 'CRM_Contacts';
-var DEFAULT_CONTRATS_TABLE = 'CRM_Contrats';
-var DEFAULT_EQUIPE_TABLE = 'CRM_Equipe';
-
-// =============================================================================
-// COLUMN MAPPING (cf. GUIDE_MAPPING.md)
-// =============================================================================
-
-var columnMapping = {
-  comptes: {
-    name: 'Nom',
-    type: 'Type',
-    status: 'Statut',
-    priority: 'Priorite',
-    responsible: 'Responsable',
-    amount: 'Montant',
-    contractsTotal: 'Total_Contrats',
-    nextAction: 'Prochaine_Action',
-    nextActionDate: 'Date_Prochaine_Action',
-    relanceDate: 'Date_Relance',
-    category: 'Categorie',
-    tag: 'Tag',
-    description: 'Description',
-    createdAt: 'Cree_Le',
-    website: 'Site_Web',
-    addressStreet: 'Adresse_Rue',
-    addressZip: 'Adresse_Code_Postal',
-    addressCity: 'Adresse_Ville'
-  },
-  contacts: {
-    name: 'Nom',
-    email: 'Email',
-    phone: 'Telephone',
-    role: 'Fonction',
-    isPrimary: 'Principal',
-    consent: 'RGPD_Consentement',
-    consentDate: 'RGPD_Date_Consentement'
-  },
-  contrats: {
-    label: 'Intitule',
-    amount: 'Montant',
-    status: 'Statut',
-    startDate: 'Date_Debut',
-    endDate: 'Date_Fin'
-  },
-  equipe: {
-    name: 'Nom',
-    email: 'Email',
-    role: 'Role'
-  }
-};
 
 // =============================================================================
 // KANBAN STATUSES (personnalisables — comme le widget PM)
@@ -1117,7 +1037,7 @@ async function loadAllData() {
   // --- CRM_Equipe ---
   try {
     var equipeData = await grist.docApi.fetchTable(EQUIPE_TABLE);
-    equipe = [];
+    equipe.length = 0;
     if (equipeData && equipeData.id) {
       var eNameCol = getColumnName('equipe', 'name');
       var eEmailCol = getColumnName('equipe', 'email');
@@ -1132,13 +1052,13 @@ async function loadAllData() {
       }
     }
   } catch (e) {
-    equipe = [];
+    equipe.length = 0;
   }
 
   // --- CRM_Comptes ---
   try {
     var compteData = await grist.docApi.fetchTable(COMPTES_TABLE);
-    comptes = [];
+    comptes.length = 0;
     if (compteData && compteData.id) {
       var nameCol = getColumnName('comptes', 'name');
       var typeCol = getColumnName('comptes', 'type');
@@ -1190,13 +1110,13 @@ async function loadAllData() {
     }
   } catch (e) {
     console.warn('[CRM] Could not load comptes:', e);
-    comptes = [];
+    comptes.length = 0;
   }
 
   // --- CRM_Contacts ---
   try {
     var contactData = await grist.docApi.fetchTable(CONTACTS_TABLE);
-    contacts = [];
+    contacts.length = 0;
     if (contactData && contactData.id) {
       var cNameCol = getColumnName('contacts', 'name');
       var cEmailCol = getColumnName('contacts', 'email');
@@ -1221,13 +1141,13 @@ async function loadAllData() {
       }
     }
   } catch (e) {
-    contacts = [];
+    contacts.length = 0;
   }
 
   // --- CRM_Contrats ---
   try {
     var contractData = await grist.docApi.fetchTable(CONTRATS_TABLE);
-    contracts = [];
+    contracts.length = 0;
     if (contractData && contractData.id) {
       var lLabelCol = getColumnName('contrats', 'label');
       var lAmountCol = getColumnName('contrats', 'amount');
@@ -1251,13 +1171,13 @@ async function loadAllData() {
       }
     }
   } catch (e) {
-    contracts = [];
+    contracts.length = 0;
   }
 
   // --- CRM_Commentaires ---
   try {
     var commentData = await grist.docApi.fetchTable(COMMENTAIRES_TABLE);
-    crmComments = [];
+    crmComments.length = 0;
     if (commentData && commentData.id) {
       for (var m = 0; m < commentData.id.length; m++) {
         crmComments.push({
@@ -1270,13 +1190,13 @@ async function loadAllData() {
       }
     }
   } catch (e) {
-    crmComments = [];
+    crmComments.length = 0;
   }
 
   // --- CRM_Taches ---
   try {
     var taskData = await grist.docApi.fetchTable(TACHES_TABLE);
-    crmTasks = [];
+    crmTasks.length = 0;
     if (taskData && taskData.id) {
       for (var n = 0; n < taskData.id.length; n++) {
         crmTasks.push({
@@ -1291,39 +1211,39 @@ async function loadAllData() {
       }
     }
   } catch (e) {
-    crmTasks = [];
+    crmTasks.length = 0;
   }
 
   // --- CRM_Categories ---
   try {
     var catData = await grist.docApi.fetchTable(CATEGORIES_TABLE);
-    categories = [];
+    categories.length = 0;
     if (catData && catData.id) {
       for (var p = 0; p < catData.id.length; p++) {
         categories.push({ id: catData.id[p], Name: catData.Nom ? catData.Nom[p] : '', Color: catData.Couleur ? catData.Couleur[p] : '', Order: catData.Ordre ? catData.Ordre[p] : 0 });
       }
     }
   } catch (e) {
-    categories = [];
+    categories.length = 0;
   }
 
   // --- CRM_Tags ---
   try {
     var tagData = await grist.docApi.fetchTable(TAGS_TABLE);
-    tags = [];
+    tags.length = 0;
     if (tagData && tagData.id) {
       for (var q = 0; q < tagData.id.length; q++) {
         tags.push({ id: tagData.id[q], Name: tagData.Nom ? tagData.Nom[q] : '', Color: tagData.Couleur ? tagData.Couleur[q] : '' });
       }
     }
   } catch (e) {
-    tags = [];
+    tags.length = 0;
   }
 
   // --- CRM_JournalActivite ---
   try {
     var logData = await grist.docApi.fetchTable(JOURNAL_TABLE);
-    activityLog = [];
+    activityLog.length = 0;
     if (logData && logData.id) {
       for (var r = 0; r < logData.id.length; r++) {
         activityLog.push({
@@ -1338,7 +1258,7 @@ async function loadAllData() {
       }
     }
   } catch (e) {
-    activityLog = [];
+    activityLog.length = 0;
   }
 
   refreshAllViews();
@@ -2449,17 +2369,17 @@ async function onKanbanDrop(e) {
 }
 
 function setKanbanSearch(value) {
-  kanbanSearch = value;
+  setKanbanSearchState(value);
   renderKanbanView();
 }
 
 function setKanbanShowAll(checked) {
-  kanbanShowAll = checked;
+  setKanbanShowAllState(checked);
   renderKanbanView();
 }
 
 function setFilterType(value) {
-  currentFilterType = value || null;
+  setCurrentFilterType(value || null);
   refreshAllViews();
 }
 
@@ -4292,10 +4212,8 @@ async function commitKanbanStatuses() {
 // VIEW SWITCHING
 // =============================================================================
 
-var currentTab = 'kanban';
-
 function switchTab(tab) {
-  currentTab = tab;
+  setCurrentTab(tab);
   document.querySelectorAll('.tab-btn').forEach(function(btn) {
     btn.classList.toggle('active', btn.getAttribute('data-tab') === tab);
   });
@@ -4310,7 +4228,7 @@ function restoreActiveTab() {
   try {
     var saved = localStorage.getItem('crm-active-tab');
     if (saved) {
-      currentTab = saved;
+      setCurrentTab(saved);
       document.querySelectorAll('.tab-btn').forEach(function(btn) { btn.classList.toggle('active', btn.getAttribute('data-tab') === saved); });
       document.querySelectorAll('.tab-content').forEach(function(el) { el.classList.toggle('active', el.id === 'tab-' + saved); });
     }
@@ -4418,12 +4336,12 @@ if (!isInsideGrist()) {
       if (tableResp.ok) {
         var tableData = await tableResp.json();
         if (tableData.records && tableData.records.length > 0) {
-          currentUserEmail = tableData.records[0].fields.UserEmail || '';
+          setCurrentUserEmail(tableData.records[0].fields.UserEmail || '');
         }
       } else {
         var userInfoData = await grist.docApi.fetchTable(USER_INFO_TABLE);
         if (userInfoData && userInfoData.UserEmail && userInfoData.UserEmail.length > 0) {
-          currentUserEmail = userInfoData.UserEmail[0] || '';
+          setCurrentUserEmail(userInfoData.UserEmail[0] || '');
         }
       }
     } catch (e) {
@@ -4435,14 +4353,14 @@ if (!isInsideGrist()) {
       await grist.docApi.applyUserActions([
         ['ModifyColumn', USER_INFO_TABLE, 'UserEmail', { isFormula: false, formula: 'user.Email', recalcWhen: 2, recalcDeps: null }]
       ]);
-      isOwner = true; isEditor = false; roleDetected = true;
+      setRole(true, false); roleDetected = true;
     } catch (structErr) {
-      if (helperWriteSucceeded) { isOwner = false; isEditor = true; roleDetected = true; }
-      else { isOwner = false; isEditor = false; roleDetected = true; }
+      if (helperWriteSucceeded) { setRole(false, true); roleDetected = true; }
+      else { setRole(false, false); roleDetected = true; }
     }
     if (!roleDetected) {
-      if (helperWriteSucceeded) { isOwner = false; isEditor = true; }
-      else { isOwner = false; isEditor = false; }
+      if (helperWriteSucceeded) { setRole(false, true); }
+      else { setRole(false, false); }
     }
     console.log('[CRM] Role detection — isOwner:', isOwner, 'isEditor:', isEditor, 'email:', currentUserEmail);
 

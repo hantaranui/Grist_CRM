@@ -27,6 +27,13 @@ import {
 import {
   getFilteredComptes, isStageStopFollowUp, isRelanceOverdue, isRelanceUpcoming, getRelanceComptes
 } from './data/filtering.js';
+import { getVal } from './ui/dom.js';
+import { createCompte, saveCompteFromModal, deleteCompte } from './crud/comptes.js';
+import { addContact, setContactConsent, deleteContact, exportContactData, rgpdDeleteContact } from './crud/contacts.js';
+import { addContract, downloadContractFile, updateFileLabel, deleteContract } from './crud/contracts.js';
+import { addCrmComment, deleteCrmComment, editCrmComment, cancelCrmCommentEdit, saveCrmComment } from './crud/comments.js';
+import { addCrmTask, clearRelance, toggleCrmTask, deleteCrmTask } from './crud/tasks.js';
+import { buildEquipeRoleOptions, handleEquipeRoleSelectChange, addEquipeMember, deleteEquipeMember } from './crud/equipe.js';
 
 // =============================================================================
 // I18N (FR uniquement pour cette version — structure prête pour EN plus tard)
@@ -421,7 +428,7 @@ export function getKanbanStatuses() {
 async function saveKanbanStatuses() {
   await saveSetting('kanban_statuses', JSON.stringify(customKanbanStatuses));
 }
-function getStatusLabel(key) {
+export function getStatusLabel(key) {
   var statuses = getKanbanStatuses();
   var found = statuses.find(function(s) { return s.key === key; });
   return found ? found.label : key;
@@ -438,13 +445,13 @@ function getStatusColor(key) {
 
 var defaultEquipeRoles = ['Commercial', 'Manager', 'Support', 'Direction'];
 var customEquipeRoles = null;
-function getEquipeRoles() {
+export function getEquipeRoles() {
   return customEquipeRoles || defaultEquipeRoles;
 }
 async function saveEquipeRoles() {
   await saveSetting('equipe_roles', JSON.stringify(customEquipeRoles));
 }
-async function addEquipeRole(roleName) {
+export async function addEquipeRole(roleName) {
   var roles = getEquipeRoles().slice();
   if (roles.indexOf(roleName) === -1) {
     roles.push(roleName);
@@ -671,557 +678,55 @@ export function showToast(msg, type, duration) {
 // COMPTES CRUD
 // =============================================================================
 
-async function createCompte(initialType) {
-  var record = {};
-  setField(record, 'comptes', 'name', '');
-  setField(record, 'comptes', 'type', initialType || 'prospect');
-  setField(record, 'comptes', 'status', getKanbanStatuses()[0].key);
-  setField(record, 'comptes', 'priority', 'medium');
-  setField(record, 'comptes', 'createdAt', Math.floor(Date.now() / 1000));
-  record.Email_Status = 'brouillon';
 
-  try {
-    var res = await grist.docApi.applyUserActions([['AddRecord', COMPTES_TABLE, null, record]]);
-    var newId = (res && res.retValues && res.retValues[0]) || res;
-    showToast(t('compteCreated'), 'success');
-    logActivity('compte_created', newId, '', '');
-    await loadAllData();
-    editModalActiveTab = 'info';
-    openEditCompteModal(newId, true);
-  } catch (e) {
-    console.error('[CRM] Error creating compte:', e);
-    showToast('Erreur : ' + e.message, 'error');
-  }
-}
 
-async function saveCompteFromModal(compteId) {
-  var nameEl = document.getElementById('compte-name');
-  var name = nameEl ? nameEl.value.trim() : '';
-  if (!name) { showToast(currentLang === 'fr' ? 'Le nom est obligatoire' : 'Name is required', 'error'); return; }
 
-  var record = {};
-  setField(record, 'comptes', 'name', name);
-  setField(record, 'comptes', 'type', getVal('compte-type', 'prospect'));
-  setField(record, 'comptes', 'status', getVal('compte-status', getKanbanStatuses()[0].key));
-  setField(record, 'comptes', 'priority', getVal('compte-priority', 'medium'));
-  setField(record, 'comptes', 'responsible', parseInt(getVal('compte-responsible', '0')) || 0);
-  setField(record, 'comptes', 'amount', parseFloat(getVal('compte-amount', '0')) || 0);
-  setField(record, 'comptes', 'nextAction', getVal('compte-next-action', ''));
-  setField(record, 'comptes', 'nextActionDate', toEpoch(getVal('compte-next-action-date', '')));
-  setField(record, 'comptes', 'relanceDate', toEpoch(getVal('compte-relance-date', '')));
-  setField(record, 'comptes', 'category', getVal('compte-category', ''));
-  setField(record, 'comptes', 'tag', getVal('compte-tag', ''));
-  setField(record, 'comptes', 'description', getVal('compte-description', ''));
-  setField(record, 'comptes', 'website', getVal('compte-website', ''));
-  setField(record, 'comptes', 'addressStreet', getVal('compte-address-street', ''));
-  setField(record, 'comptes', 'addressZip', getVal('compte-address-zip', ''));
-  setField(record, 'comptes', 'addressCity', getVal('compte-address-city', ''));
-  var addressLat = getVal('compte-address-lat', '');
-  var addressLng = getVal('compte-address-lng', '');
-  record.Adresse_Lat = addressLat ? parseFloat(addressLat) : null;
-  record.Adresse_Lng = addressLng ? parseFloat(addressLng) : null;
-  record.Departement = getDepartementFromZip(getVal('compte-address-zip', '')) || '';
-
-  var contactName = getVal('compte-contact-name', '').trim();
-  var contactEmail = getVal('compte-contact-email', '').trim();
-  var contactPhone = getVal('compte-contact-phone', '').trim();
-
-  try {
-    var oldCompte = getCompteById(compteId);
-    await grist.docApi.applyUserActions([['UpdateRecord', COMPTES_TABLE, compteId, record]]);
-
-    if (contactName) {
-      var existingPrimary = getPrimaryContact(compteId);
-      var contactRecord = {};
-      setField(contactRecord, 'contacts', 'name', contactName);
-      setField(contactRecord, 'contacts', 'email', contactEmail);
-      setField(contactRecord, 'contacts', 'phone', contactPhone);
-      if (existingPrimary) {
-        await grist.docApi.applyUserActions([['UpdateRecord', CONTACTS_TABLE, existingPrimary.id, contactRecord]]);
-      } else {
-        setField(contactRecord, 'contacts', 'isPrimary', true);
-        contactRecord.Compte_Id = compteId;
-        await grist.docApi.applyUserActions([['AddRecord', CONTACTS_TABLE, null, contactRecord]]);
-      }
-    }
-
-    showToast(t('compteUpdated'), 'success');
-    var changes = [];
-    if (oldCompte && oldCompte.Status !== record[getColumnName('comptes', 'status')]) {
-      changes.push(getStatusLabel(oldCompte.Status) + ' → ' + getStatusLabel(record[getColumnName('comptes', 'status')]));
-    }
-    logActivity('compte_updated', compteId, name, changes.join(', '));
-    closeModal();
-    editModalDraft = null;
-    await loadAllData();
-  } catch (e) {
-    console.error('[CRM] Error updating compte:', e);
-    showToast('Erreur : ' + e.message, 'error');
-  }
-}
-
-async function deleteCompte(compteId) {
-  if (!isOwner) return;
-  var compte = getCompteById(compteId);
-  var confirmed = await showConfirmModal(t('confirmDelete'), currentLang === 'fr' ? 'Supprimer la fiche' : 'Delete record');
-  if (!confirmed) return;
-  try {
-    var actions = [];
-    getContactsForCompte(compteId).forEach(function(c) { actions.push(['RemoveRecord', CONTACTS_TABLE, c.id]); });
-    getContractsForCompte(compteId).forEach(function(c) { actions.push(['RemoveRecord', CONTRATS_TABLE, c.id]); });
-    getCommentsForCompte(compteId).forEach(function(c) { actions.push(['RemoveRecord', COMMENTAIRES_TABLE, c.id]); });
-    getTasksForCompte(compteId).forEach(function(t2) { actions.push(['RemoveRecord', TACHES_TABLE, t2.id]); });
-    actions.push(['RemoveRecord', COMPTES_TABLE, compteId]);
-    await grist.docApi.applyUserActions(actions);
-    showToast(t('compteDeleted'), 'info');
-    logActivity('compte_deleted', compteId, compte ? compte.Name : '', '');
-    await loadAllData();
-  } catch (e) {
-    console.error('[CRM] Error deleting compte:', e);
-    showToast('Erreur : ' + e.message, 'error');
-  }
-}
-
-function getVal(id, fallback) {
-  var el = document.getElementById(id);
-  return el ? el.value : fallback;
-}
 
 // =============================================================================
 // CONTACTS CRUD
 // =============================================================================
 
-async function addContact(compteId) {
-  var name = getVal('new-contact-name', '').trim();
-  if (!name) return;
-  var record = { Compte_Id: compteId };
-  setField(record, 'contacts', 'name', name);
-  setField(record, 'contacts', 'email', getVal('new-contact-email', '').trim());
-  setField(record, 'contacts', 'phone', getVal('new-contact-phone', '').trim());
-  setField(record, 'contacts', 'role', getVal('new-contact-role', '').trim());
-  setField(record, 'contacts', 'isPrimary', getContactsForCompte(compteId).length === 0);
 
-  try {
-    await grist.docApi.applyUserActions([['AddRecord', CONTACTS_TABLE, null, record]]);
-    showToast(currentLang === 'fr' ? 'Contact ajouté' : 'Contact added', 'success');
-    await loadAllData();
-    openEditCompteModal(compteId, true);
-  } catch (e) {
-    console.error('[CRM] Error adding contact:', e);
-    showToast('Erreur : ' + e.message, 'error');
-  }
-}
 
-async function setContactConsent(contactId, compteId, checked) {
-  try {
-    await grist.docApi.applyUserActions([
-      ['UpdateRecord', CONTACTS_TABLE, contactId, {
-        RGPD_Consent: checked,
-        RGPD_Consent_Date: checked ? Math.floor(Date.now() / 1000) : null
-      }]
-    ]);
-    await loadAllData();
-    openEditCompteModal(compteId, true);
-  } catch (e) {
-    console.error('[CRM] Error setting consent:', e);
-  }
-}
-
-async function deleteContact(contactId, compteId) {
-  if (!isOwner) return;
-  var confirmed = await showConfirmModal(
-    currentLang === 'fr' ? 'Supprimer ce contact ?' : 'Delete this contact?',
-    currentLang === 'fr' ? 'Supprimer le contact' : 'Delete contact'
-  );
-  if (!confirmed) return;
-  try {
-    await grist.docApi.applyUserActions([['RemoveRecord', CONTACTS_TABLE, contactId]]);
-    showToast(currentLang === 'fr' ? 'Contact supprimé' : 'Contact deleted', 'info');
-    await loadAllData();
-    openEditCompteModal(compteId, true);
-  } catch (e) {
-    console.error('[CRM] Error deleting contact:', e);
-  }
-}
 
 // RGPD : export des données d'un contact (portabilité)
-function exportContactData(contactId) {
-  var contact = contacts.find(function(c) { return c.id === contactId; });
-  if (!contact) return;
-  var compte = getCompteById(contact.Compte_Id);
-  var data = {
-    nom: contact.Name,
-    email: contact.Email,
-    telephone: contact.Phone,
-    fonction: contact.Role,
-    compte_associe: compte ? compte.Name : '',
-    consentement_rgpd: contact.RGPD_Consent ? 'Oui' : 'Non',
-    date_consentement: contact.RGPD_Consent_Date ? formatDate(contact.RGPD_Consent_Date) : '',
-    date_export: new Date().toLocaleString('fr-FR')
-  };
-  var blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-  var link = document.createElement('a');
-  link.href = URL.createObjectURL(blob);
-  link.download = 'contact_' + sanitizeFilename(contact.Name) + '_export.json';
-  link.click();
-  showToast(currentLang === 'fr' ? 'Données exportées' : 'Data exported', 'success');
-}
 
 // RGPD : suppression définitive (droit à l'oubli)
-async function rgpdDeleteContact(contactId, compteId) {
-  if (!isOwner) return;
-  var confirmed = await showConfirmModal(
-    currentLang === 'fr' ? 'Cette action est définitive et supprime toutes les données de ce contact (droit à l\u2019oubli RGPD). Confirmer ?' : 'This is permanent and erases all contact data (GDPR right to erasure). Confirm?',
-    currentLang === 'fr' ? 'Suppression RGPD' : 'GDPR deletion'
-  );
-  if (!confirmed) return;
-  var contact = contacts.find(function(c) { return c.id === contactId; });
-  try {
-    await grist.docApi.applyUserActions([['RemoveRecord', CONTACTS_TABLE, contactId]]);
-    logActivity('rgpd_delete_contact', compteId, contact ? contact.Name : '', 'Suppression RGPD définitive');
-    showToast(currentLang === 'fr' ? 'Contact supprimé définitivement' : 'Contact permanently deleted', 'info');
-    await loadAllData();
-    openEditCompteModal(compteId, true);
-  } catch (e) {
-    console.error('[CRM] Error RGPD delete:', e);
-  }
-}
 
 
 // =============================================================================
 // CONTRACTS CRUD
 // =============================================================================
 
-async function addContract(compteId) {
-  var label = getVal('new-contract-label', '').trim();
-  if (!label) {
-    var el = document.getElementById('new-contract-label');
-    if (el) { el.style.borderColor = '#ef4444'; el.focus(); setTimeout(function() { el.style.borderColor = ''; }, 2000); }
-    showToast(currentLang === 'fr' ? 'L\'intitulé est obligatoire' : 'Label is required', 'error');
-    return;
-  }
-  var record = { Compte_Id: compteId };
-  setField(record, 'contrats', 'label', label);
-  setField(record, 'contrats', 'amount', parseFloat(getVal('new-contract-amount', '0')) || 0);
-  setField(record, 'contrats', 'status', getVal('new-contract-status', 'en_cours'));
-  setField(record, 'contrats', 'startDate', toEpoch(getVal('new-contract-start', '')));
-  setField(record, 'contrats', 'endDate', toEpoch(getVal('new-contract-end', '')));
 
-  var fileInput = document.getElementById('new-contract-file');
-  var file = fileInput && fileInput.files && fileInput.files[0];
 
-  try {
-    if (file) {
-      var fileData = await readFileAsBase64(file);
-      record.Fichier_Nom = file.name;
-      record.Fichier_Type = file.type;
-      record.Fichier_Data = fileData;
-    }
-    await grist.docApi.applyUserActions([['AddRecord', CONTRATS_TABLE, null, record]]);
-    showToast(currentLang === 'fr' ? 'Contrat ajouté' : 'Contract added', 'success');
-    await loadAllData();
-    openEditCompteModal(compteId, true);
-  } catch (e) {
-    console.error('[CRM] Error adding contract:', e);
-    showToast('Erreur : ' + e.message, 'error');
-  }
-}
 
-function readFileAsBase64(file) {
-  return new Promise(function(resolve, reject) {
-    var reader = new FileReader();
-    reader.onload = function() { resolve(reader.result.split(',')[1]); };
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
-}
 
-function downloadContractFile(contractId) {
-  var contract = contracts.find(function(c) { return c.id === contractId; });
-  if (!contract || !contract.Fichier_Data) return;
-  var link = document.createElement('a');
-  link.href = 'data:' + (contract.Fichier_Type || 'application/octet-stream') + ';base64,' + contract.Fichier_Data;
-  link.download = contract.Fichier_Nom || 'contrat';
-  link.click();
-}
-
-function updateFileLabel(input) {
-  var label = input.closest('label');
-  if (!label) return;
-  var fileName = input.files && input.files[0] ? input.files[0].name : '';
-  label.firstChild.textContent = fileName ? ('📎 ' + fileName) : ('📎 ' + (currentLang === 'fr' ? 'Joindre le contrat' : 'Attach file'));
-}
-
-async function deleteContract(contractId, compteId) {
-  if (!isOwner) return;
-  var confirmed = await showConfirmModal(
-    currentLang === 'fr' ? 'Supprimer ce contrat ?' : 'Delete this contract?',
-    currentLang === 'fr' ? 'Supprimer le contrat' : 'Delete contract'
-  );
-  if (!confirmed) return;
-  try {
-    await grist.docApi.applyUserActions([['RemoveRecord', CONTRATS_TABLE, contractId]]);
-    showToast(currentLang === 'fr' ? 'Contrat supprimé' : 'Contract deleted', 'info');
-    await loadAllData();
-    openEditCompteModal(compteId, true);
-  } catch (e) {
-    console.error('[CRM] Error deleting contract:', e);
-  }
-}
 
 // =============================================================================
 // COMMENTS CRUD (fil d'historique)
 // =============================================================================
 
-async function addCrmComment(compteId) {
-  var textarea = document.getElementById('new-comment-input');
-  var content = textarea ? textarea.value.trim() : '';
-  if (!content) return;
-  try {
-    await grist.docApi.applyUserActions([
-      ['AddRecord', COMMENTAIRES_TABLE, null, {
-        Compte_Id: compteId,
-        Auteur: currentUserEmail || (currentLang === 'fr' ? 'Utilisateur' : 'User'),
-        Contenu: content,
-        Cree_Le: Math.floor(Date.now() / 1000)
-      }]
-    ]);
-    var compte = getCompteById(compteId);
-    logActivity('comment_added', compteId, compte ? compte.Name : '', content.substring(0, 80));
-    showToast(currentLang === 'fr' ? 'Note ajoutée' : 'Note added', 'success');
-    await loadAllData();
-    openEditCompteModal(compteId, true);
-  } catch (e) {
-    console.error('[CRM] Error adding comment:', e);
-    showToast('Erreur : ' + e.message, 'error');
-  }
-}
 
-async function deleteCrmComment(commentId, compteId) {
-  if (!isOwner) return;
-  var confirmed = await showConfirmModal(
-    currentLang === 'fr' ? 'Supprimer cette note ?' : 'Delete this note?',
-    currentLang === 'fr' ? 'Supprimer la note' : 'Delete note'
-  );
-  if (!confirmed) return;
-  try {
-    await grist.docApi.applyUserActions([['RemoveRecord', COMMENTAIRES_TABLE, commentId]]);
-    showToast(currentLang === 'fr' ? 'Note supprimée' : 'Note deleted', 'info');
-    await loadAllData();
-    openEditCompteModal(compteId, true);
-  } catch (e) {
-    console.error('[CRM] Error deleting comment:', e);
-  }
-}
 
-function editCrmComment(commentId, compteId) {
-  var contentEl = document.getElementById('comment-content-' + commentId);
-  var itemEl = document.getElementById('comment-item-' + commentId);
-  if (!contentEl || !itemEl) return;
 
-  var currentText = contentEl.textContent;
-  var editArea = document.createElement('textarea');
-  editArea.id = 'comment-edit-' + commentId;
-  editArea.style.cssText = 'width:100%;min-height:60px;font-family:inherit;font-size:14px;padding:6px 8px;border:2px solid var(--color-primary);border-radius:8px;resize:vertical;margin-top:4px;';
-  editArea.value = currentText;
 
-  var btnRow = document.createElement('div');
-  btnRow.style.cssText = 'display:flex;gap:6px;margin-top:6px;';
-  btnRow.innerHTML =
-    '<button class="btn btn-primary" style="font-size:13px;padding:5px 12px;" onclick="saveCrmComment(' + commentId + ',' + compteId + ')">✓ ' + (currentLang === 'fr' ? 'Enregistrer' : 'Save') + '</button>' +
-    '<button class="btn btn-secondary" style="font-size:13px;padding:5px 12px;" onclick="cancelCrmCommentEdit(' + commentId + ',\'' + currentText.replace(/'/g, "\\'") + '\')">✕ ' + (currentLang === 'fr' ? 'Annuler' : 'Cancel') + '</button>';
-
-  contentEl.replaceWith(editArea);
-  var actionsEl = itemEl.querySelector('.comment-actions');
-  if (actionsEl) actionsEl.style.display = 'none';
-  itemEl.appendChild(btnRow);
-  editArea.focus();
-  editArea.setSelectionRange(editArea.value.length, editArea.value.length);
-}
-
-function cancelCrmCommentEdit(commentId, originalText) {
-  var itemEl = document.getElementById('comment-item-' + commentId);
-  if (!itemEl) return;
-  var editArea = document.getElementById('comment-edit-' + commentId);
-  if (editArea) {
-    var contentEl = document.createElement('div');
-    contentEl.className = 'comment-content';
-    contentEl.id = 'comment-content-' + commentId;
-    contentEl.textContent = originalText;
-    editArea.replaceWith(contentEl);
-  }
-  var btnRow = itemEl.querySelector('div[style*="margin-top:6px"]');
-  if (btnRow) btnRow.remove();
-  var actionsEl = itemEl.querySelector('.comment-actions');
-  if (actionsEl) actionsEl.style.display = '';
-}
-
-async function saveCrmComment(commentId, compteId) {
-  var editArea = document.getElementById('comment-edit-' + commentId);
-  if (!editArea) return;
-  var newText = editArea.value.trim();
-  if (!newText) {
-    editArea.style.borderColor = '#ef4444';
-    setTimeout(function() { editArea.style.borderColor = 'var(--color-primary)'; }, 2000);
-    return;
-  }
-  try {
-    var record = { Contenu: newText };
-    await grist.docApi.applyUserActions([['UpdateRecord', COMMENTAIRES_TABLE, commentId, record]]);
-    showToast(currentLang === 'fr' ? 'Note mise à jour' : 'Note updated', 'success');
-    await loadAllData();
-    openEditCompteModal(compteId, true);
-  } catch (e) {
-    console.error('[CRM] Error updating comment:', e);
-    showToast('Erreur : ' + e.message, 'error');
-  }
-}
 
 // =============================================================================
 // TASKS CRUD (relances / actions liées à un compte)
 // =============================================================================
 
-async function addCrmTask(compteId) {
-  var title = getVal('new-task-title', '').trim();
-  if (!title) return;
-  var record = {
-    Compte_Id: compteId,
-    Titre: title,
-    Statut: 'a_faire',
-    Date_Echeance: toEpoch(getVal('new-task-due', '')),
-    Assigne_A: parseInt(getVal('new-task-assignee', '0')) || 0,
-    Cree_Le: Math.floor(Date.now() / 1000)
-  };
-  try {
-    await grist.docApi.applyUserActions([['AddRecord', TACHES_TABLE, null, record]]);
-    showToast(currentLang === 'fr' ? 'Tâche ajoutée' : 'Task added', 'success');
-    await loadAllData();
-    openEditCompteModal(compteId, true);
-  } catch (e) {
-    console.error('[CRM] Error adding task:', e);
-    showToast('Erreur : ' + e.message, 'error');
-  }
-}
 
-async function clearRelance(compteId) {
-  try {
-    var record = {};
-    setField(record, 'comptes', 'nextAction', '');
-    setField(record, 'comptes', 'relanceDate', null);
-    await grist.docApi.applyUserActions([['UpdateRecord', COMPTES_TABLE, compteId, record]]);
-    var compte = getCompteById(compteId);
-    logActivity('relance_handled', compteId, compte ? compte.Name : '', '');
-    showToast(currentLang === 'fr' ? 'Relance marquée comme traitée' : 'Reminder marked as handled', 'success');
-    await loadAllData();
-    openEditCompteModal(compteId, true);
-  } catch (e) {
-    console.error('[CRM] Error clearing relance:', e);
-    showToast('Erreur : ' + e.message, 'error');
-  }
-}
 
-async function toggleCrmTask(taskId, compteId, done) {
-  try {
-    await grist.docApi.applyUserActions([['UpdateRecord', TACHES_TABLE, taskId, { Statut: done ? 'fait' : 'a_faire' }]]);
-    await loadAllData();
-    openEditCompteModal(compteId, true);
-  } catch (e) {
-    console.error('[CRM] Error toggling task:', e);
-  }
-}
 
-async function deleteCrmTask(taskId, compteId) {
-  if (!isOwner) return;
-  var confirmed = await showConfirmModal(
-    currentLang === 'fr' ? 'Supprimer cette tâche ?' : 'Delete this task?',
-    currentLang === 'fr' ? 'Supprimer la tâche' : 'Delete task'
-  );
-  if (!confirmed) return;
-  try {
-    await grist.docApi.applyUserActions([['RemoveRecord', TACHES_TABLE, taskId]]);
-    showToast(currentLang === 'fr' ? 'Tâche supprimée' : 'Task deleted', 'info');
-    await loadAllData();
-    openEditCompteModal(compteId, true);
-  } catch (e) {
-    console.error('[CRM] Error deleting task:', e);
-  }
-}
 
 // =============================================================================
 // EQUIPE CRUD (gestion des membres — Paramètres)
 // =============================================================================
 
-function buildEquipeRoleOptions(selectedRole) {
-  var html = '<option value="">' + (currentLang === 'fr' ? '— Rôle —' : '— Role —') + '</option>';
-  getEquipeRoles().forEach(function(r) {
-    html += '<option value="' + sanitize(r) + '"' + (selectedRole === r ? ' selected' : '') + '>' + sanitize(r) + '</option>';
-  });
-  html += '<option value="__new__">+ ' + (currentLang === 'fr' ? 'Créer un nouveau rôle...' : 'Create a new role...') + '</option>';
-  return html;
-}
 
-function handleEquipeRoleSelectChange(select) {
-  var customInput = document.getElementById('new-equipe-role-custom');
-  if (!customInput) return;
-  if (select.value === '__new__') {
-    customInput.classList.remove('hidden');
-    customInput.focus();
-  } else {
-    customInput.classList.add('hidden');
-    customInput.value = '';
-  }
-}
 
-async function addEquipeMember() {
-  var name = getVal('new-equipe-name', '').trim();
-  if (!name) return;
 
-  var roleSelectValue = getVal('new-equipe-role', '');
-  var role = roleSelectValue;
-  if (roleSelectValue === '__new__') {
-    var newRole = getVal('new-equipe-role-custom', '').trim();
-    if (!newRole) { showToast(currentLang === 'fr' ? 'Indiquez le nom du nouveau rôle' : 'Enter the new role name', 'error'); return; }
-    await addEquipeRole(newRole);
-    role = newRole;
-  }
-
-  var record = {};
-  setField(record, 'equipe', 'name', name);
-  setField(record, 'equipe', 'email', getVal('new-equipe-email', '').trim());
-  setField(record, 'equipe', 'role', role);
-  try {
-    await grist.docApi.applyUserActions([['AddRecord', EQUIPE_TABLE, null, record]]);
-    showToast(currentLang === 'fr' ? 'Membre ajouté' : 'Member added', 'success');
-    await loadAllData();
-    renderSettingsView();
-  } catch (e) {
-    console.error('[CRM] Error adding equipe member:', e);
-    showToast('Erreur : ' + e.message, 'error');
-  }
-}
-
-async function deleteEquipeMember(memberId) {
-  if (!isOwner) return;
-  var member = getEquipeMemberById(memberId);
-  var usedAsResponsible = comptes.some(function(c) { return c.Responsible === memberId; });
-  var usedAsAssignee = crmTasks.some(function(t2) { return t2.Assignee === memberId; });
-  var warning = (usedAsResponsible || usedAsAssignee)
-    ? (currentLang === 'fr' ? ' Ce membre est actuellement assigné à un ou plusieurs comptes/tâches.' : ' This member is currently assigned to one or more accounts/tasks.')
-    : '';
-  var confirmed = await showConfirmModal(
-    (currentLang === 'fr' ? 'Supprimer ' + (member ? member.Nom : 'ce membre') + ' de l\u2019équipe ?' : 'Remove ' + (member ? member.Nom : 'this member') + ' from the team?') + warning,
-    currentLang === 'fr' ? 'Supprimer le membre' : 'Delete member'
-  );
-  if (!confirmed) return;
-  try {
-    await grist.docApi.applyUserActions([['RemoveRecord', EQUIPE_TABLE, memberId]]);
-    showToast(currentLang === 'fr' ? 'Membre supprimé' : 'Member deleted', 'info');
-    await loadAllData();
-    renderSettingsView();
-  } catch (e) {
-    console.error('[CRM] Error deleting equipe member:', e);
-  }
-}
 
 // =============================================================================
 // ACTIONS — Appeler / Envoyer email / Envoyer contrat / Relancer
@@ -2077,7 +1582,8 @@ function drawCAPipelinePieChart() {
 // MODAL — FICHE COMPTE (édition complète : infos, contacts, contrats, notes, tâches)
 // =============================================================================
 
-var editModalActiveTab = 'fiche';
+export var editModalActiveTab = 'fiche';
+export function setEditModalActiveTab(tab) { editModalActiveTab = tab; }
 var modalExpanded = true;
 
 function toggleModalExpand(compteId) {
@@ -2085,7 +1591,8 @@ function toggleModalExpand(compteId) {
   modalExpanded = !modalExpanded;
   openEditCompteModal(compteId, true);
 }
-var editModalDraft = null; // capture les champs du formulaire "info" lors d'un changement d'onglet, pour ne pas perdre la saisie
+export var editModalDraft = null; // capture les champs du formulaire "info" lors d'un changement d'onglet, pour ne pas perdre la saisie
+export function clearEditModalDraft() { editModalDraft = null; }
 
 function captureInfoDraftIfPresent() {
   var nameEl = document.getElementById('compte-name');
@@ -2115,7 +1622,7 @@ function captureInfoDraftIfPresent() {
   };
 }
 
-function openEditCompteModal(compteId, keepTab) {
+export function openEditCompteModal(compteId, keepTab) {
   var compte = getCompteById(compteId);
   if (!compte) return;
   if (!keepTab) { editModalActiveTab = 'fiche'; editModalDraft = null; }
@@ -2961,14 +2468,14 @@ function renderTasksTab(compte) {
   return html;
 }
 
-function closeModal() {
+export function closeModal() {
   var modalContainer = document.getElementById('modal-container');
   modalContainer.innerHTML = '';
   modalContainer.classList.add('hidden');
 }
 
 // --- Confirm modal (générique) ---
-function showConfirmModal(message, title) {
+export function showConfirmModal(message, title) {
   return new Promise(function(resolve) {
     var modalContainer = document.getElementById('modal-container');
     var html = '<div class="modal-overlay">';
@@ -3206,7 +2713,7 @@ function parseCsv(text) {
 
 var draftKanbanStatuses = null;
 
-function renderSettingsView() {
+export function renderSettingsView() {
   var container = document.getElementById('settings-view');
   if (!container) return;
   if (!draftKanbanStatuses) draftKanbanStatuses = JSON.parse(JSON.stringify(getKanbanStatuses()));

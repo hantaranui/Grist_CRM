@@ -3225,6 +3225,253 @@
     });
   }
 
+  // src/io/export.js
+  function exportComptesToCsv() {
+    var headers = ["Nom", "Type", "Statut", "Priorit\xE9", "Responsable", "Montant", "Total contrats sign\xE9s", "Prochaine action", "Date prochaine action", "Date de relance", "Cat\xE9gorie", "Tag", "Notes"];
+    var rows = [headers.join(",")];
+    comptes.forEach(function(c) {
+      rows.push([
+        escapeCsv(c.Name),
+        escapeCsv(getAccountTypeLabel(c.Type)),
+        escapeCsv(getStatusLabel(c.Status)),
+        escapeCsv(t("priority" + capitalize(c.Priority))),
+        escapeCsv(getEquipeMemberName(c.Responsible)),
+        escapeCsv(c.Amount),
+        escapeCsv(getSignedContractsTotal(c.id)),
+        escapeCsv(c.Next_Action),
+        escapeCsv(c.Next_Action_Date ? formatDate(c.Next_Action_Date) : ""),
+        escapeCsv(c.Relance_Date ? formatDate(c.Relance_Date) : ""),
+        escapeCsv(c.Category),
+        escapeCsv(c.Tag),
+        escapeCsv(c.Description)
+      ].join(","));
+    });
+    var csv = "\uFEFF" + rows.join("\n");
+    var blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    var link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = "crm_export_" + (/* @__PURE__ */ new Date()).toISOString().split("T")[0] + ".csv";
+    link.click();
+    showToast(t("exportCsv") + " \u2713", "success");
+  }
+  function exportComptesToPdf() {
+    if (!window.jspdf) {
+      showToast(currentLang === "fr" ? "Librairie PDF non charg\xE9e" : "PDF library not loaded", "error");
+      return;
+    }
+    var jsPDF = window.jspdf.jsPDF;
+    var doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "a4" });
+    doc.setFontSize(16);
+    doc.text(currentLang === "fr" ? "Export CRM \u2014 Comptes" : "CRM Export \u2014 Accounts", 40, 36);
+    doc.setFontSize(9);
+    doc.text((currentLang === "fr" ? "G\xE9n\xE9r\xE9 le " : "Generated on ") + (/* @__PURE__ */ new Date()).toLocaleDateString("fr-FR"), 40, 52);
+    var headers = ["Nom", "Type", "Statut", "Priorit\xE9", "Responsable", "Montant", "Prochaine action", "Relance"];
+    var colWidths = [140, 70, 100, 70, 110, 80, 200, 80];
+    var startX = 40;
+    var y = 80;
+    var rowHeight = 18;
+    function drawRow(values, isHeader) {
+      var x = startX;
+      doc.setFontSize(8);
+      doc.setFont(void 0, isHeader ? "bold" : "normal");
+      if (isHeader) {
+        doc.setFillColor(241, 245, 249);
+        doc.rect(startX, y - 12, colWidths.reduce(function(a, b) {
+          return a + b;
+        }, 0), rowHeight, "F");
+      }
+      values.forEach(function(v, i) {
+        doc.text(String(v || ""), x + 4, y);
+        x += colWidths[i];
+      });
+      y += rowHeight;
+    }
+    drawRow(headers, true);
+    comptes.forEach(function(c) {
+      if (y > doc.internal.pageSize.getHeight() - 40) {
+        doc.addPage();
+        y = 50;
+        drawRow(headers, true);
+      }
+      drawRow([
+        c.Name,
+        getAccountTypeLabel(c.Type),
+        getStatusLabel(c.Status),
+        t("priority" + capitalize(c.Priority)),
+        getEquipeMemberName(c.Responsible),
+        formatAmount(c.Amount),
+        c.Next_Action,
+        c.Relance_Date ? formatDate(c.Relance_Date) : ""
+      ], false);
+    });
+    doc.save("crm_export_" + (/* @__PURE__ */ new Date()).toISOString().split("T")[0] + ".pdf");
+    showToast(t("exportPdf") + " \u2713", "success");
+  }
+
+  // src/io/import.js
+  function triggerCsvImport() {
+    var input = document.getElementById("csv-import-input");
+    if (input) input.click();
+  }
+  function triggerExcelImport() {
+    var input = document.getElementById("excel-import-input");
+    if (input) input.click();
+  }
+  function findEquipeIdByName(name) {
+    if (!name) return 0;
+    var n = String(name).trim().toLowerCase();
+    var found = equipe.find(function(m) {
+      return (m.Nom || "").toLowerCase() === n;
+    });
+    return found ? found.id : 0;
+  }
+  async function importComptesRows(rows) {
+    if (rows.length < 2) {
+      showToast(currentLang === "fr" ? "Fichier vide" : "Empty file", "error");
+      return;
+    }
+    var headerRow = rows[0].map(function(h) {
+      return String(h || "").trim().toLowerCase();
+    });
+    var nameIdx = headerRow.indexOf("nom") !== -1 ? headerRow.indexOf("nom") : headerRow.indexOf("name");
+    if (nameIdx === -1) {
+      showToast(currentLang === "fr" ? 'Colonne "Nom" introuvable' : 'Column "Name" not found', "error");
+      return;
+    }
+    var typeIdx = headerRow.indexOf("type");
+    var respIdx = headerRow.indexOf("responsable") !== -1 ? headerRow.indexOf("responsable") : headerRow.indexOf("responsible");
+    var amountIdx = headerRow.indexOf("montant") !== -1 ? headerRow.indexOf("montant") : headerRow.indexOf("amount");
+    var catIdx = headerRow.indexOf("cat\xE9gorie") !== -1 ? headerRow.indexOf("cat\xE9gorie") : headerRow.indexOf("categorie");
+    var unmatchedResponsibles = [];
+    var records = [];
+    for (var i = 1; i < rows.length; i++) {
+      var row = rows[i];
+      if (!row[nameIdx]) continue;
+      var rec = {};
+      setField(rec, "comptes", "name", row[nameIdx]);
+      setField(rec, "comptes", "type", typeIdx !== -1 ? normalizeType(row[typeIdx]) : "prospect");
+      setField(rec, "comptes", "status", getKanbanStatuses()[0].key);
+      setField(rec, "comptes", "priority", "medium");
+      if (respIdx !== -1 && row[respIdx]) {
+        var respId = findEquipeIdByName(row[respIdx]);
+        if (!respId) unmatchedResponsibles.push(row[respIdx]);
+        setField(rec, "comptes", "responsible", respId);
+      }
+      if (amountIdx !== -1) setField(rec, "comptes", "amount", parseFloat(row[amountIdx]) || 0);
+      if (catIdx !== -1) setField(rec, "comptes", "category", row[catIdx]);
+      setField(rec, "comptes", "createdAt", Math.floor(Date.now() / 1e3));
+      rec.Email_Status = "brouillon";
+      records.push(rec);
+    }
+    if (records.length === 0) {
+      showToast(currentLang === "fr" ? "Aucune ligne valide trouv\xE9e" : "No valid row found", "error");
+      return;
+    }
+    await grist.docApi.applyUserActions([
+      ["BulkAddRecord", COMPTES_TABLE, records.map(function() {
+        return null;
+      }), records]
+    ]);
+    var msg = records.length + (currentLang === "fr" ? " fiches import\xE9es \u2713" : " records imported \u2713");
+    showToast(msg, "success");
+    if (unmatchedResponsibles.length) {
+      var uniqueNames = unmatchedResponsibles.filter(function(v, idx, arr) {
+        return arr.indexOf(v) === idx;
+      });
+      showToast((currentLang === "fr" ? "Responsables non reconnus (ajoutez-les dans \xC9quipe) : " : "Unknown team members (add them in Team): ") + uniqueNames.join(", "), "info");
+    }
+    await loadAllData();
+  }
+  function handleCsvImport(fileInput) {
+    var file = fileInput.files[0];
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = async function(e) {
+      try {
+        var rows = parseCsv(e.target.result);
+        await importComptesRows(rows);
+      } catch (err) {
+        console.error("[CRM] CSV import error:", err);
+        showToast((currentLang === "fr" ? "Erreur import : " : "Import error: ") + err.message, "error");
+      }
+      fileInput.value = "";
+    };
+    reader.readAsText(file, "UTF-8");
+  }
+  function handleExcelImport(fileInput) {
+    var file = fileInput.files[0];
+    if (!file) return;
+    if (typeof XLSX === "undefined") {
+      showToast(currentLang === "fr" ? "Librairie Excel non charg\xE9e" : "Excel library not loaded", "error");
+      fileInput.value = "";
+      return;
+    }
+    var reader = new FileReader();
+    reader.onload = async function(e) {
+      try {
+        var data = new Uint8Array(e.target.result);
+        var workbook = XLSX.read(data, { type: "array" });
+        var firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+        var rows = XLSX.utils.sheet_to_json(firstSheet, { header: 1, raw: false, defval: "" });
+        await importComptesRows(rows);
+      } catch (err) {
+        console.error("[CRM] Excel import error:", err);
+        showToast((currentLang === "fr" ? "Erreur import : " : "Import error: ") + err.message, "error");
+      }
+      fileInput.value = "";
+    };
+    reader.readAsArrayBuffer(file);
+  }
+  function normalizeType(v) {
+    var s = (v || "").toLowerCase().trim();
+    if (s.indexOf("client") === 0) return "client";
+    if (s.indexOf("ancien") === 0) return "ancien";
+    return "prospect";
+  }
+  function parseCsv(text) {
+    var rows = [];
+    var row = [];
+    var field = "";
+    var inQuotes = false;
+    text = text.replace(/^﻿/, "");
+    for (var i = 0; i < text.length; i++) {
+      var ch = text[i];
+      if (inQuotes) {
+        if (ch === '"') {
+          if (text[i + 1] === '"') {
+            field += '"';
+            i++;
+          } else {
+            inQuotes = false;
+          }
+        } else {
+          field += ch;
+        }
+      } else {
+        if (ch === '"') inQuotes = true;
+        else if (ch === ",") {
+          row.push(field);
+          field = "";
+        } else if (ch === "\n") {
+          row.push(field);
+          rows.push(row);
+          row = [];
+          field = "";
+        } else if (ch === "\r") {
+        } else {
+          field += ch;
+        }
+      }
+    }
+    if (field.length || row.length) {
+      row.push(field);
+      rows.push(row);
+    }
+    return rows.filter(function(r) {
+      return r.length > 1 || r.length === 1 && r[0] !== "";
+    });
+  }
+
   // src/app.js
   var currentLang = "fr";
   var i18n = {
@@ -3810,250 +4057,6 @@
     setTimeout(function() {
       toast.remove();
     }, duration || 3e3);
-  }
-  function exportComptesToCsv() {
-    var headers = ["Nom", "Type", "Statut", "Priorit\xE9", "Responsable", "Montant", "Total contrats sign\xE9s", "Prochaine action", "Date prochaine action", "Date de relance", "Cat\xE9gorie", "Tag", "Notes"];
-    var rows = [headers.join(",")];
-    comptes.forEach(function(c) {
-      rows.push([
-        escapeCsv(c.Name),
-        escapeCsv(getAccountTypeLabel(c.Type)),
-        escapeCsv(getStatusLabel(c.Status)),
-        escapeCsv(t("priority" + capitalize(c.Priority))),
-        escapeCsv(getEquipeMemberName(c.Responsible)),
-        escapeCsv(c.Amount),
-        escapeCsv(getSignedContractsTotal(c.id)),
-        escapeCsv(c.Next_Action),
-        escapeCsv(c.Next_Action_Date ? formatDate(c.Next_Action_Date) : ""),
-        escapeCsv(c.Relance_Date ? formatDate(c.Relance_Date) : ""),
-        escapeCsv(c.Category),
-        escapeCsv(c.Tag),
-        escapeCsv(c.Description)
-      ].join(","));
-    });
-    var csv = "\uFEFF" + rows.join("\n");
-    var blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    var link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = "crm_export_" + (/* @__PURE__ */ new Date()).toISOString().split("T")[0] + ".csv";
-    link.click();
-    showToast(t("exportCsv") + " \u2713", "success");
-  }
-  function exportComptesToPdf() {
-    if (!window.jspdf) {
-      showToast(currentLang === "fr" ? "Librairie PDF non charg\xE9e" : "PDF library not loaded", "error");
-      return;
-    }
-    var jsPDF = window.jspdf.jsPDF;
-    var doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "a4" });
-    var pageWidth = doc.internal.pageSize.getWidth();
-    doc.setFontSize(16);
-    doc.text(currentLang === "fr" ? "Export CRM \u2014 Comptes" : "CRM Export \u2014 Accounts", 40, 36);
-    doc.setFontSize(9);
-    doc.text((currentLang === "fr" ? "G\xE9n\xE9r\xE9 le " : "Generated on ") + (/* @__PURE__ */ new Date()).toLocaleDateString("fr-FR"), 40, 52);
-    var headers = ["Nom", "Type", "Statut", "Priorit\xE9", "Responsable", "Montant", "Prochaine action", "Relance"];
-    var colWidths = [140, 70, 100, 70, 110, 80, 200, 80];
-    var startX = 40;
-    var y = 80;
-    var rowHeight = 18;
-    function drawRow(values, isHeader) {
-      var x = startX;
-      doc.setFontSize(8);
-      doc.setFont(void 0, isHeader ? "bold" : "normal");
-      if (isHeader) {
-        doc.setFillColor(241, 245, 249);
-        doc.rect(startX, y - 12, colWidths.reduce(function(a, b) {
-          return a + b;
-        }, 0), rowHeight, "F");
-      }
-      values.forEach(function(v, i) {
-        doc.text(String(v || ""), x + 4, y);
-        x += colWidths[i];
-      });
-      y += rowHeight;
-    }
-    drawRow(headers, true);
-    comptes.forEach(function(c) {
-      if (y > doc.internal.pageSize.getHeight() - 40) {
-        doc.addPage();
-        y = 50;
-        drawRow(headers, true);
-      }
-      drawRow([
-        c.Name,
-        getAccountTypeLabel(c.Type),
-        getStatusLabel(c.Status),
-        t("priority" + capitalize(c.Priority)),
-        getEquipeMemberName(c.Responsible),
-        formatAmount(c.Amount),
-        c.Next_Action,
-        c.Relance_Date ? formatDate(c.Relance_Date) : ""
-      ], false);
-    });
-    doc.save("crm_export_" + (/* @__PURE__ */ new Date()).toISOString().split("T")[0] + ".pdf");
-    showToast(t("exportPdf") + " \u2713", "success");
-  }
-  function triggerCsvImport() {
-    var input = document.getElementById("csv-import-input");
-    if (input) input.click();
-  }
-  function triggerExcelImport() {
-    var input = document.getElementById("excel-import-input");
-    if (input) input.click();
-  }
-  function findEquipeIdByName(name) {
-    if (!name) return 0;
-    var n = String(name).trim().toLowerCase();
-    var found = equipe.find(function(m) {
-      return (m.Nom || "").toLowerCase() === n;
-    });
-    return found ? found.id : 0;
-  }
-  async function importComptesRows(rows) {
-    if (rows.length < 2) {
-      showToast(currentLang === "fr" ? "Fichier vide" : "Empty file", "error");
-      return;
-    }
-    var headerRow = rows[0].map(function(h) {
-      return String(h || "").trim().toLowerCase();
-    });
-    var nameIdx = headerRow.indexOf("nom") !== -1 ? headerRow.indexOf("nom") : headerRow.indexOf("name");
-    if (nameIdx === -1) {
-      showToast(currentLang === "fr" ? 'Colonne "Nom" introuvable' : 'Column "Name" not found', "error");
-      return;
-    }
-    var typeIdx = headerRow.indexOf("type");
-    var respIdx = headerRow.indexOf("responsable") !== -1 ? headerRow.indexOf("responsable") : headerRow.indexOf("responsible");
-    var amountIdx = headerRow.indexOf("montant") !== -1 ? headerRow.indexOf("montant") : headerRow.indexOf("amount");
-    var catIdx = headerRow.indexOf("cat\xE9gorie") !== -1 ? headerRow.indexOf("cat\xE9gorie") : headerRow.indexOf("categorie");
-    var unmatchedResponsibles = [];
-    var records = [];
-    for (var i = 1; i < rows.length; i++) {
-      var row = rows[i];
-      if (!row[nameIdx]) continue;
-      var rec = {};
-      setField(rec, "comptes", "name", row[nameIdx]);
-      setField(rec, "comptes", "type", typeIdx !== -1 ? normalizeType(row[typeIdx]) : "prospect");
-      setField(rec, "comptes", "status", getKanbanStatuses()[0].key);
-      setField(rec, "comptes", "priority", "medium");
-      if (respIdx !== -1 && row[respIdx]) {
-        var respId = findEquipeIdByName(row[respIdx]);
-        if (!respId) unmatchedResponsibles.push(row[respIdx]);
-        setField(rec, "comptes", "responsible", respId);
-      }
-      if (amountIdx !== -1) setField(rec, "comptes", "amount", parseFloat(row[amountIdx]) || 0);
-      if (catIdx !== -1) setField(rec, "comptes", "category", row[catIdx]);
-      setField(rec, "comptes", "createdAt", Math.floor(Date.now() / 1e3));
-      rec.Email_Status = "brouillon";
-      records.push(rec);
-    }
-    if (records.length === 0) {
-      showToast(currentLang === "fr" ? "Aucune ligne valide trouv\xE9e" : "No valid row found", "error");
-      return;
-    }
-    await grist.docApi.applyUserActions([
-      ["BulkAddRecord", COMPTES_TABLE, records.map(function() {
-        return null;
-      }), records]
-    ]);
-    var msg = records.length + (currentLang === "fr" ? " fiches import\xE9es \u2713" : " records imported \u2713");
-    showToast(msg, "success");
-    if (unmatchedResponsibles.length) {
-      var uniqueNames = unmatchedResponsibles.filter(function(v, idx, arr) {
-        return arr.indexOf(v) === idx;
-      });
-      showToast((currentLang === "fr" ? "Responsables non reconnus (ajoutez-les dans \xC9quipe) : " : "Unknown team members (add them in Team): ") + uniqueNames.join(", "), "info");
-    }
-    await loadAllData();
-  }
-  function handleCsvImport(fileInput) {
-    var file = fileInput.files[0];
-    if (!file) return;
-    var reader = new FileReader();
-    reader.onload = async function(e) {
-      try {
-        var rows = parseCsv(e.target.result);
-        await importComptesRows(rows);
-      } catch (err) {
-        console.error("[CRM] CSV import error:", err);
-        showToast((currentLang === "fr" ? "Erreur import : " : "Import error: ") + err.message, "error");
-      }
-      fileInput.value = "";
-    };
-    reader.readAsText(file, "UTF-8");
-  }
-  function handleExcelImport(fileInput) {
-    var file = fileInput.files[0];
-    if (!file) return;
-    if (typeof XLSX === "undefined") {
-      showToast(currentLang === "fr" ? "Librairie Excel non charg\xE9e" : "Excel library not loaded", "error");
-      fileInput.value = "";
-      return;
-    }
-    var reader = new FileReader();
-    reader.onload = async function(e) {
-      try {
-        var data = new Uint8Array(e.target.result);
-        var workbook = XLSX.read(data, { type: "array" });
-        var firstSheet = workbook.Sheets[workbook.SheetNames[0]];
-        var rows = XLSX.utils.sheet_to_json(firstSheet, { header: 1, raw: false, defval: "" });
-        await importComptesRows(rows);
-      } catch (err) {
-        console.error("[CRM] Excel import error:", err);
-        showToast((currentLang === "fr" ? "Erreur import : " : "Import error: ") + err.message, "error");
-      }
-      fileInput.value = "";
-    };
-    reader.readAsArrayBuffer(file);
-  }
-  function normalizeType(v) {
-    var s = (v || "").toLowerCase().trim();
-    if (s.indexOf("client") === 0) return "client";
-    if (s.indexOf("ancien") === 0) return "ancien";
-    return "prospect";
-  }
-  function parseCsv(text) {
-    var rows = [];
-    var row = [];
-    var field = "";
-    var inQuotes = false;
-    text = text.replace(/^\uFEFF/, "");
-    for (var i = 0; i < text.length; i++) {
-      var ch = text[i];
-      if (inQuotes) {
-        if (ch === '"') {
-          if (text[i + 1] === '"') {
-            field += '"';
-            i++;
-          } else {
-            inQuotes = false;
-          }
-        } else {
-          field += ch;
-        }
-      } else {
-        if (ch === '"') inQuotes = true;
-        else if (ch === ",") {
-          row.push(field);
-          field = "";
-        } else if (ch === "\n") {
-          row.push(field);
-          rows.push(row);
-          row = [];
-          field = "";
-        } else if (ch === "\r") {
-        } else {
-          field += ch;
-        }
-      }
-    }
-    if (field.length || row.length) {
-      row.push(field);
-      rows.push(row);
-    }
-    return rows.filter(function(r) {
-      return r.length > 1 || r.length === 1 && r[0] !== "";
-    });
   }
   var draftKanbanStatuses = null;
   function renderSettingsView() {

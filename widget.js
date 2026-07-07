@@ -678,7 +678,7 @@
             { id: "Priorite", type: "Choice", widgetOptions: JSON.stringify({ choices: ["high", "medium", "low"] }) },
             { id: "Responsable", type: "Ref:" + EQUIPE_TABLE },
             { id: "Montant", type: "Numeric" },
-            { id: "Prochaine_Action", type: "Text" },
+            { id: "Prochaine_Action", type: "Choice", widgetOptions: JSON.stringify({ choices: [] }) },
             { id: "Date_Prochaine_Action", type: "Date" },
             { id: "Date_Relance", type: "Date" },
             { id: "Categorie", type: "Text" },
@@ -912,6 +912,13 @@
         }
       } catch (e) {
         console.error("[CRM] Migration Departement ignor\xE9e :", e.message);
+      }
+      try {
+        await grist.docApi.applyUserActions([
+          ["ModifyColumn", COMPTES_TABLE, "Prochaine_Action", { type: "Choice" }]
+        ]);
+      } catch (e) {
+        console.error("[CRM] Migration Prochaine_Action (Choix) ignor\xE9e :", e.message);
       }
       showToast(t("tablesCreated"), "success");
     } catch (e) {
@@ -3576,6 +3583,17 @@
     });
     return found ? found.reminderDays : null;
   }
+  function getAllNextActionsMerged() {
+    var seen = {};
+    var merged = [];
+    (customNextActionsProspect || defaultNextActionsProspect).concat(customNextActionsClient || defaultNextActionsClient).forEach(function(a) {
+      if (!seen[a.key]) {
+        seen[a.key] = true;
+        merged.push(a);
+      }
+    });
+    return merged;
+  }
   async function saveNextActionsProspect() {
     await saveSetting("next_actions_prospect", JSON.stringify(customNextActionsProspect));
   }
@@ -3681,6 +3699,7 @@
     }
     var listEl = document.getElementById("next-actions-list-" + kind);
     if (listEl) listEl.innerHTML = renderNextActionsList(kind);
+    await syncChoiceColumnOptions(COMPTES_TABLE, getColumnName("comptes", "nextAction"), getAllNextActionsMerged());
     showToast(currentLang === "fr" ? "Actions enregistr\xE9es" : "Actions saved", "success");
   }
   var defaultKanbanStatuses = [
@@ -3908,6 +3927,7 @@
       applyAccountTypeStyles();
       syncChoiceColumnOptions(COMPTES_TABLE, getColumnName("comptes", "type"), getAccountTypes());
       syncChoiceColumnOptions(COMPTES_TABLE, getColumnName("comptes", "status"), getKanbanStatuses());
+      syncChoiceColumnOptions(COMPTES_TABLE, getColumnName("comptes", "nextAction"), getAllNextActionsMerged());
       if (_settingsCache.equipe_roles) {
         try {
           customEquipeRoles = JSON.parse(_settingsCache.equipe_roles.value);

@@ -110,7 +110,7 @@ export async function ensureTables() {
           { id: 'Priorite', type: 'Choice', widgetOptions: JSON.stringify({ choices: ['high', 'medium', 'low'] }) },
           { id: 'Responsable', type: 'Ref:' + EQUIPE_TABLE },
           { id: 'Montant', type: 'Numeric' },
-          { id: 'Prochaine_Action', type: 'Text' },
+          { id: 'Prochaine_Action', type: 'Choice', widgetOptions: JSON.stringify({ choices: [] }) },
           { id: 'Date_Prochaine_Action', type: 'Date' },
           { id: 'Date_Relance', type: 'Date' },
           { id: 'Categorie', type: 'Text' },
@@ -372,6 +372,16 @@ export async function ensureTables() {
       }
     } catch (e) {
       console.error('[CRM] Migration Departement ignorée :', e.message);
+    }
+
+    // Migration : Prochaine_Action était en Texte libre, passe en Choix unique
+    // (les valeurs stockées, des clés comme 'appel_1', restent valides dans les deux cas).
+    try {
+      await grist.docApi.applyUserActions([
+        ['ModifyColumn', COMPTES_TABLE, 'Prochaine_Action', { type: 'Choice' }]
+      ]);
+    } catch (e) {
+      console.error('[CRM] Migration Prochaine_Action (Choix) ignorée :', e.message);
     }
 
     showToast(t('tablesCreated'), 'success');

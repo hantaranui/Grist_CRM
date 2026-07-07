@@ -184,6 +184,16 @@ export function getNextActionReminderDays(compteType, key) {
   var found = getNextActions(compteType).find(function(a) { return a.key === key; });
   return found ? found.reminderDays : null;
 }
+// Fusionne les actions prospect + client (dédupliquées par clé) pour alimenter
+// la liste de choix native Grist de la colonne Prochaine_Action, commune aux deux types.
+function getAllNextActionsMerged() {
+  var seen = {};
+  var merged = [];
+  (customNextActionsProspect || defaultNextActionsProspect).concat(customNextActionsClient || defaultNextActionsClient).forEach(function(a) {
+    if (!seen[a.key]) { seen[a.key] = true; merged.push(a); }
+  });
+  return merged;
+}
 async function saveNextActionsProspect() {
   await saveSetting('next_actions_prospect', JSON.stringify(customNextActionsProspect));
 }
@@ -265,6 +275,7 @@ export async function commitNextActions(kind) {
   }
   var listEl = document.getElementById('next-actions-list-' + kind);
   if (listEl) listEl.innerHTML = renderNextActionsList(kind);
+  await syncChoiceColumnOptions(COMPTES_TABLE, getColumnName('comptes', 'nextAction'), getAllNextActionsMerged());
   showToast(currentLang === 'fr' ? 'Actions enregistrées' : 'Actions saved', 'success');
 }
 
@@ -497,6 +508,7 @@ export async function loadSettings() {
     // enregistrées, au cas où l'ajout précédent n'aurait pas mis à jour la colonne native.
     syncChoiceColumnOptions(COMPTES_TABLE, getColumnName('comptes', 'type'), getAccountTypes());
     syncChoiceColumnOptions(COMPTES_TABLE, getColumnName('comptes', 'status'), getKanbanStatuses());
+    syncChoiceColumnOptions(COMPTES_TABLE, getColumnName('comptes', 'nextAction'), getAllNextActionsMerged());
     if (_settingsCache.equipe_roles) {
       try { customEquipeRoles = JSON.parse(_settingsCache.equipe_roles.value); } catch (e) {}
     }

@@ -12,7 +12,6 @@
   <meta http-equiv="Expires" content="0" />
   <title>CRM</title>
   <script src="https://docs.getgrist.com/grist-plugin-api.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
   <script src="vendor/leaflet/leaflet.js"></script>
@@ -481,7 +480,6 @@
           <input type="file" id="csv-import-input" accept=".csv" style="display:none;" onchange="handleCsvImport(this)">
           <input type="file" id="excel-import-input" accept=".xlsx,.xls" style="display:none;" onchange="handleExcelImport(this)">
           <button class="btn btn-secondary" onclick="exportComptesToCsv()">⬇️ Export CSV</button>
-          <button class="btn btn-secondary" onclick="exportComptesToPdf()">⬇️ Export PDF</button>
         </div>
         <div class="new-btn-group">
           <button class="btn btn-secondary" onclick="createCompte('client')">+ Client</button>
@@ -579,6 +577,6 @@
   <div id="modal-container" class="hidden"></div>
   <div id="toast-container"></div>
 
-  <script src="widget.js?t=20260707b"></script>
+  <script src="widget.js?t=20260707c"></script>
 </body>
 </html>

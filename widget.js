@@ -3254,59 +3254,6 @@
     link.click();
     showToast(t("exportCsv") + " \u2713", "success");
   }
-  function exportComptesToPdf() {
-    if (!window.jspdf) {
-      showToast(currentLang === "fr" ? "Librairie PDF non charg\xE9e" : "PDF library not loaded", "error");
-      return;
-    }
-    var jsPDF = window.jspdf.jsPDF;
-    var doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "a4" });
-    doc.setFontSize(16);
-    doc.text(currentLang === "fr" ? "Export CRM \u2014 Comptes" : "CRM Export \u2014 Accounts", 40, 36);
-    doc.setFontSize(9);
-    doc.text((currentLang === "fr" ? "G\xE9n\xE9r\xE9 le " : "Generated on ") + (/* @__PURE__ */ new Date()).toLocaleDateString("fr-FR"), 40, 52);
-    var headers = ["Nom", "Type", "Statut", "Priorit\xE9", "Responsable", "Montant", "Prochaine action", "Relance"];
-    var colWidths = [140, 70, 100, 70, 110, 80, 200, 80];
-    var startX = 40;
-    var y = 80;
-    var rowHeight = 18;
-    function drawRow(values, isHeader) {
-      var x = startX;
-      doc.setFontSize(8);
-      doc.setFont(void 0, isHeader ? "bold" : "normal");
-      if (isHeader) {
-        doc.setFillColor(241, 245, 249);
-        doc.rect(startX, y - 12, colWidths.reduce(function(a, b) {
-          return a + b;
-        }, 0), rowHeight, "F");
-      }
-      values.forEach(function(v, i) {
-        doc.text(String(v || ""), x + 4, y);
-        x += colWidths[i];
-      });
-      y += rowHeight;
-    }
-    drawRow(headers, true);
-    comptes.forEach(function(c) {
-      if (y > doc.internal.pageSize.getHeight() - 40) {
-        doc.addPage();
-        y = 50;
-        drawRow(headers, true);
-      }
-      drawRow([
-        c.Name,
-        getAccountTypeLabel(c.Type),
-        getStatusLabel(c.Status),
-        t("priority" + capitalize(c.Priority)),
-        getEquipeMemberName(c.Responsible),
-        formatAmount(c.Amount),
-        c.Next_Action,
-        c.Relance_Date ? formatDate(c.Relance_Date) : ""
-      ], false);
-    });
-    doc.save("crm_export_" + (/* @__PURE__ */ new Date()).toISOString().split("T")[0] + ".pdf");
-    showToast(t("exportPdf") + " \u2713", "success");
-  }
 
   // src/io/import.js
   function triggerCsvImport() {
@@ -4227,7 +4174,6 @@
       noDate: "Aucune date",
       tablesCreated: "Tables cr\xE9\xE9es automatiquement.",
       exportCsv: "Export CSV",
-      exportPdf: "Export PDF",
       importCsv: "Importer CSV",
       statistics: "Statistiques",
       statsTitle: "Statistiques",
@@ -4496,7 +4442,6 @@
     editCrmComment,
     executeContactAction,
     exportComptesToCsv,
-    exportComptesToPdf,
     exportContactData,
     handleCsvImport,
     handleEquipeRoleSelectChange,

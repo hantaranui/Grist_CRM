@@ -58,7 +58,7 @@ import {
   hideAddressSuggestions, selectAddressSuggestion, refreshNextActionOptions, recalcRelanceDate,
   closeModal, showConfirmModal
 } from './modal/compte-modal.js';
-import { exportComptesToCsv, exportComptesToPdf } from './io/export.js';
+import { exportComptesToCsv } from './io/export.js';
 import { triggerCsvImport, triggerExcelImport, handleCsvImport, handleExcelImport } from './io/import.js';
 import {
   getAccountTypes, getAccountTypeLabel, updateAccountTypeDraftLabel, updateAccountTypeDraftColor,
@@ -146,7 +146,6 @@ var i18n = {
     noDate: 'Aucune date',
     tablesCreated: 'Tables créées automatiquement.',
     exportCsv: 'Export CSV',
-    exportPdf: 'Export PDF',
     importCsv: 'Importer CSV',
     statistics: 'Statistiques',
     statsTitle: 'Statistiques',
@@ -412,7 +411,7 @@ Object.assign(window, {
   closeAllPopups, closeModal, commitAccountTypes, commitEmailTemplates, commitKanbanHideClientDays,
   commitKanbanStatuses, commitNextActions, commitWebhookUrl, confirmBulkAction, confirmBulkQueue, createCompte,
   deleteCompte, deleteContact, deleteContract, deleteCrmComment, deleteCrmTask, deleteEquipeMember,
-  downloadContractFile, editCrmComment, executeContactAction, exportComptesToCsv, exportComptesToPdf,
+  downloadContractFile, editCrmComment, executeContactAction, exportComptesToCsv,
   exportContactData, handleCsvImport, handleEquipeRoleSelectChange, handleExcelImport,
   hideAddressSuggestions, onAddressStreetInput, onKanbanDragLeave, onKanbanDragOver,
   onKanbanDragStart, onKanbanDrop, onStatusDragEnd, onStatusDragOver, onStatusDragStart, onStatusDrop,

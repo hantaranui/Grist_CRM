@@ -3573,13 +3573,13 @@
       return;
     }
     applyAccountTypeStyles();
-    refreshTypeSelects2();
+    refreshTypeSelects();
     var listEl = document.getElementById("account-type-list");
     if (listEl) listEl.innerHTML = renderAccountTypeList();
     await syncChoiceColumnOptions(COMPTES_TABLE, getColumnName("comptes", "type"), newTypes);
     showToast(currentLang === "fr" ? "Types de comptes enregistr\xE9s" : "Account types saved", "success");
   }
-  function refreshTypeSelects2() {
+  function refreshTypeSelects() {
     var types = getAccountTypes();
     var kanbanSel = document.getElementById("kanban-type-select");
     if (kanbanSel) {

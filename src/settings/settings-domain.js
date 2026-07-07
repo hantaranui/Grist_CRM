@@ -133,7 +133,7 @@ export async function commitAccountTypes() {
   showToast(currentLang === 'fr' ? 'Types de comptes enregistrés' : 'Account types saved', 'success');
 }
 
-function refreshTypeSelects() {
+export function refreshTypeSelects() {
   var types = getAccountTypes();
   // Kanban toolbar
   var kanbanSel = document.getElementById('kanban-type-select');

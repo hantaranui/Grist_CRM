@@ -62,7 +62,7 @@ import { exportComptesToCsv, exportComptesToPdf } from './io/export.js';
 import { triggerCsvImport, triggerExcelImport, handleCsvImport, handleExcelImport } from './io/import.js';
 import {
   getAccountTypes, getAccountTypeLabel, updateAccountTypeDraftLabel, updateAccountTypeDraftColor,
-  addAccountTypeDraft, removeAccountTypeDraft, commitAccountTypes,
+  addAccountTypeDraft, removeAccountTypeDraft, commitAccountTypes, refreshTypeSelects,
   getNextActions, getNextActionLabel, getNextActionReminderDays,
   updateNextActionDraftLabel, updateNextActionDraftDays, addNextActionDraft, removeNextActionDraft, commitNextActions,
   getKanbanStatuses, getStatusLabel, getStatusColor, getKanbanHideClientDays, commitKanbanHideClientDays,

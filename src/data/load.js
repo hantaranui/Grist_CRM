@@ -1,12 +1,12 @@
 // Chargement de toutes les tables CRM depuis Grist vers l'état en mémoire (state.js).
 
 import {
-  comptes, contacts, contracts, equipe, crmComments, crmTasks, categories, activityLog,
+  comptes, contacts, contracts, equipe, crmComments, crmTasks, activityLog,
   currentUserEmail
 } from '../state.js';
 import {
   COMPTES_TABLE, CONTACTS_TABLE, CONTRATS_TABLE, COMMENTAIRES_TABLE, TACHES_TABLE, EQUIPE_TABLE,
-  CATEGORIES_TABLE, JOURNAL_TABLE
+  JOURNAL_TABLE
 } from '../config/tables.js';
 import { getColumnName, loadColumnMapping } from '../config/column-mapping.js';
 import { refreshAllViews } from '../app.js';
@@ -191,19 +191,6 @@ export async function loadAllData() {
     }
   } catch (e) {
     crmTasks.length = 0;
-  }
-
-  // --- CRM_Categories ---
-  try {
-    var catData = await grist.docApi.fetchTable(CATEGORIES_TABLE);
-    categories.length = 0;
-    if (catData && catData.id) {
-      for (var p = 0; p < catData.id.length; p++) {
-        categories.push({ id: catData.id[p], Name: catData.Nom ? catData.Nom[p] : '', Color: catData.Couleur ? catData.Couleur[p] : '', Order: catData.Ordre ? catData.Ordre[p] : 0 });
-      }
-    }
-  } catch (e) {
-    categories.length = 0;
   }
 
   // --- CRM_JournalActivite ---

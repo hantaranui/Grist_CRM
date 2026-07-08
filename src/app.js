@@ -7,14 +7,14 @@ import { sanitize, formatAmount, escapeCsv, sanitizeFilename, capitalize, slugif
 import { DEPARTEMENTS_FR, getDepartementFromZip, getDepartementLabel, getCompteDepartement } from './utils/geo.js';
 import { getTextColorForBackground } from './utils/colors.js';
 import {
-  comptes, contacts, contracts, equipe, crmComments, crmTasks, categories, activityLog,
+  comptes, contacts, contracts, equipe, crmComments, crmTasks, activityLog,
   currentFilterType, currentFilterPriority, currentFilterCategory, currentFilterTag,
   kanbanSearch, kanbanShowAll, isOwner, isEditor, currentUserEmail, currentTab,
-  setRole, setCurrentUserEmail, setCurrentFilterType, setKanbanSearchState, setKanbanShowAllState, setCurrentTab
+  setRole, setCurrentUserEmail, setCurrentFilterType, setCurrentFilterCategory, setKanbanSearchState, setKanbanShowAllState, setCurrentTab
 } from './state.js';
 import {
   COMPTES_TABLE, CONTACTS_TABLE, CONTRATS_TABLE, COMMENTAIRES_TABLE, TACHES_TABLE, EQUIPE_TABLE,
-  CATEGORIES_TABLE, CONFIG_TABLE, PARAMETRES_TABLE, JOURNAL_TABLE,
+  CONFIG_TABLE, PARAMETRES_TABLE, JOURNAL_TABLE,
   DEFAULT_COMPTES_TABLE, DEFAULT_CONTACTS_TABLE, DEFAULT_CONTRATS_TABLE, DEFAULT_EQUIPE_TABLE
 } from './config/tables.js';
 import { columnMapping, getColumnName, setField } from './config/column-mapping.js';
@@ -36,7 +36,7 @@ import { addCrmTask, clearRelance, toggleCrmTask, deleteCrmTask } from './crud/t
 import { buildEquipeRoleOptions, handleEquipeRoleSelectChange, addEquipeMember, deleteEquipeMember } from './crud/equipe.js';
 import {
   renderKanbanView, renderCompteCard, onKanbanDragStart, onKanbanDragOver, onKanbanDragLeave,
-  onKanbanDrop, setKanbanSearch, setKanbanShowAll, setFilterType
+  onKanbanDrop, setKanbanSearch, setKanbanShowAll, setFilterType, setFilterCategory
 } from './views/kanban.js';
 import {
   renderTableView, sortTable,
@@ -53,7 +53,7 @@ import {
   editModalActiveTab, setEditModalActiveTab, editModalDraft, clearEditModalDraft,
   toggleModalExpand, openEditCompteModal, openNewCompteModal, switchModalTab, onAddressStreetInput,
   hideAddressSuggestions, selectAddressSuggestion, refreshNextActionOptions, recalcRelanceDate,
-  closeModal, showConfirmModal, handleTagSelectChange
+  closeModal, showConfirmModal, handleTagSelectChange, handleCategorySelectChange
 } from './modal/compte-modal.js';
 import { exportComptesToCsv } from './io/export.js';
 import { triggerCsvImport, triggerExcelImport, handleCsvImport, handleExcelImport } from './io/import.js';
@@ -67,6 +67,9 @@ import {
   updateKanbanStatusDraft, updateKanbanStatusFlag, addKanbanStatusDraft, removeKanbanStatusDraft, commitKanbanStatuses,
   getTagsList, getTagLabel, addTagValue,
   updateTagDraftLabel, updateTagDraftColor, addTagDraft, removeTagDraft, commitTagsList,
+  getCategoriesList, getCategoryLabel, addCategoryValue,
+  updateCategoryDraftLabel, updateCategoryDraftColor, addCategoryDraft, removeCategoryDraft, commitCategoriesList,
+  refreshCategorySelects,
   getEquipeRoles, addEquipeRole,
   loadSettings,
   renderSettingsView, addCustomField
@@ -75,6 +78,7 @@ export {
   getAccountTypes, getAccountTypeLabel, getNextActions, getNextActionLabel, getNextActionReminderDays,
   getKanbanStatuses, getStatusLabel, getStatusColor,
   getTagsList, getTagLabel, addTagValue,
+  getCategoriesList, getCategoryLabel, addCategoryValue,
   getEquipeRoles, addEquipeRole, renderSettingsView
 };
 export {
@@ -240,6 +244,7 @@ function restoreActiveTab() {
 
 export function refreshAllViews() {
   refreshTypeSelects();
+  refreshCategorySelects();
   updateStatsBadges();
   if (currentTab === 'kanban') renderKanbanView();
   else if (currentTab === 'table') renderTableView();
@@ -395,23 +400,23 @@ if (!isInsideGrist()) {
 // exposition explicite, elles resteraient piégées dans le scope du bundle.
 // =============================================================================
 Object.assign(window, {
-  addAccountTypeDraft, addContact, addContract, addCrmComment, addCrmTask, addCustomField,
+  addAccountTypeDraft, addCategoryDraft, addContact, addContract, addCrmComment, addCrmTask, addCustomField,
   addEquipeMember, addKanbanStatusDraft, addNextActionDraft, addTagDraft, cancelCrmCommentEdit, clearRelance,
-  closeAllPopups, closeModal, commitAccountTypes,
+  closeAllPopups, closeModal, commitAccountTypes, commitCategoriesList,
   commitKanbanStatuses, commitNextActions, commitTagsList, createCompte,
   deleteCompte, deleteContact, deleteContract, deleteCrmComment, deleteCrmTask, deleteEquipeMember,
   downloadContractFile, editCrmComment, exportComptesToCsv,
-  exportContactData, handleCsvImport, handleEquipeRoleSelectChange, handleExcelImport, handleTagSelectChange,
+  exportContactData, handleCategorySelectChange, handleCsvImport, handleEquipeRoleSelectChange, handleExcelImport, handleTagSelectChange,
   hideAddressSuggestions, onAddressStreetInput, onKanbanDragLeave, onKanbanDragOver,
   onKanbanDragStart, onKanbanDrop, onStatusDragEnd, onStatusDragOver, onStatusDragStart, onStatusDrop,
-  openEditCompteModal, recalcRelanceDate, refreshNextActionOptions, removeAccountTypeDraft,
+  openEditCompteModal, recalcRelanceDate, refreshNextActionOptions, removeAccountTypeDraft, removeCategoryDraft,
   removeKanbanStatusDraft, removeNextActionDraft, removeTagDraft, renderTableView,
   rgpdDeleteContact, saveCompteFromModal, saveCrmComment, selectAddressSuggestion,
   setCarteFilterDepartement, setCarteFilterType, setCarteMetric, setCarteMode, setContactConsent,
-  setFilterType, setKanbanSearch, setKanbanShowAll, sortTable, switchModalTab, switchTab,
+  setFilterCategory, setFilterType, setKanbanSearch, setKanbanShowAll, sortTable, switchModalTab, switchTab,
   toggleCrmTask, toggleModalExpand,
   triggerCsvImport, triggerExcelImport, updateAccountTypeDraftColor,
-  updateAccountTypeDraftLabel, updateFileLabel, updateKanbanStatusDraft,
+  updateAccountTypeDraftLabel, updateCategoryDraftColor, updateCategoryDraftLabel, updateFileLabel, updateKanbanStatusDraft,
   updateKanbanStatusFlag, updateNextActionDraftDays, updateNextActionDraftLabel,
   updateTagDraftColor, updateTagDraftLabel
 });

@@ -215,7 +215,6 @@
   var equipe = [];
   var crmComments = [];
   var crmTasks = [];
-  var categories = [];
   var activityLog = [];
   var currentFilterType = null;
   var currentFilterPriority = null;
@@ -237,6 +236,9 @@
   function setCurrentFilterType(value) {
     currentFilterType = value;
   }
+  function setCurrentFilterCategory(value) {
+    currentFilterCategory = value;
+  }
   function setKanbanSearchState(value) {
     kanbanSearch = value;
   }
@@ -254,7 +256,6 @@
   var COMMENTAIRES_TABLE = "CRM_Commentaires";
   var TACHES_TABLE = "CRM_Taches";
   var EQUIPE_TABLE = "CRM_Equipe";
-  var CATEGORIES_TABLE = "CRM_Categories";
   var CONFIG_TABLE = "CRM_Configuration";
   var PARAMETRES_TABLE = "CRM_Parametres";
   var JOURNAL_TABLE = "CRM_JournalActivite";
@@ -406,7 +407,7 @@
             { id: "Prochaine_Action", type: "Choice", widgetOptions: JSON.stringify({ choices: [] }) },
             { id: "Date_Prochaine_Action", type: "Date" },
             { id: "Date_Relance", type: "Date" },
-            { id: "Categorie", type: "Text" },
+            { id: "Categorie", type: "Choice", widgetOptions: JSON.stringify({ choices: [] }) },
             { id: "Tag", type: "Choice", widgetOptions: JSON.stringify({ choices: [] }) },
             { id: "Description", type: "Text" },
             { id: "Site_Web", type: "Text" },
@@ -469,15 +470,6 @@
             { id: "Date_Echeance", type: "Date" },
             { id: "Assigne_A", type: "Ref:" + EQUIPE_TABLE },
             { id: "Cree_Le", type: "Date" }
-          ]]
-        ]);
-      }
-      if (existingTables.indexOf(CATEGORIES_TABLE) === -1) {
-        await grist.docApi.applyUserActions([
-          ["AddTable", CATEGORIES_TABLE, [
-            { id: "Nom", type: "Text" },
-            { id: "Couleur", type: "Text" },
-            { id: "Ordre", type: "Int" }
           ]]
         ]);
       }
@@ -675,6 +667,22 @@
       } catch (e) {
         console.error("[CRM] Suppression de CRM_Tags ignor\xE9e :", e.message);
       }
+      try {
+        await grist.docApi.applyUserActions([
+          ["ModifyColumn", COMPTES_TABLE, "Categorie", { type: "Choice" }]
+        ]);
+      } catch (e) {
+        console.error("[CRM] Migration Categorie (Choix) ignor\xE9e :", e.message);
+      }
+      try {
+        var tablesForCategoriesCleanup = await grist.docApi.listTables();
+        if (tablesForCategoriesCleanup.indexOf("CRM_Categories") !== -1) {
+          await grist.docApi.applyUserActions([["RemoveTable", "CRM_Categories"]]);
+          console.log("[CRM] Table CRM_Categories supprim\xE9e (remplac\xE9e par la liste de choix Categorie)");
+        }
+      } catch (e) {
+        console.error("[CRM] Suppression de CRM_Categories ignor\xE9e :", e.message);
+      }
       var finalTables = await grist.docApi.listTables();
       if (finalTables.length > existingTables.length) {
         showToast(t("tablesCreated"), "success");
@@ -852,17 +860,6 @@
       crmTasks.length = 0;
     }
     try {
-      var catData = await grist.docApi.fetchTable(CATEGORIES_TABLE);
-      categories.length = 0;
-      if (catData && catData.id) {
-        for (var p = 0; p < catData.id.length; p++) {
-          categories.push({ id: catData.id[p], Name: catData.Nom ? catData.Nom[p] : "", Color: catData.Couleur ? catData.Couleur[p] : "", Order: catData.Ordre ? catData.Ordre[p] : 0 });
-        }
-      }
-    } catch (e) {
-      categories.length = 0;
-    }
-    try {
       var logData = await grist.docApi.fetchTable(JOURNAL_TABLE);
       activityLog.length = 0;
       if (logData && logData.id) {
@@ -1033,7 +1030,17 @@
     setField(record, "comptes", "nextAction", getVal("compte-next-action", ""));
     setField(record, "comptes", "nextActionDate", toEpoch(getVal("compte-next-action-date", "")));
     setField(record, "comptes", "relanceDate", toEpoch(getVal("compte-relance-date", "")));
-    setField(record, "comptes", "category", getVal("compte-category", ""));
+    var categoryValue = getVal("compte-category", "");
+    if (categoryValue === "__new__") {
+      var newCategoryLabel = getVal("compte-category-custom", "").trim();
+      if (newCategoryLabel) {
+        var newCategory = await addCategoryValue(newCategoryLabel);
+        categoryValue = newCategory.key;
+      } else {
+        categoryValue = "";
+      }
+    }
+    setField(record, "comptes", "category", categoryValue);
     var tagValue = getVal("compte-tag", "");
     if (tagValue === "__new__") {
       var newTagLabel = getVal("compte-tag-custom", "").trim();
@@ -1656,6 +1663,10 @@
   }
   function setFilterType(value) {
     setCurrentFilterType(value || null);
+    refreshAllViews();
+  }
+  function setFilterCategory(value) {
+    setCurrentFilterCategory(value || null);
     refreshAllViews();
   }
 
@@ -2415,6 +2426,7 @@
       nextActionDate: getVal("compte-next-action-date", ""),
       relanceDate: getVal("compte-relance-date", ""),
       category: getVal("compte-category", ""),
+      categoryCustom: getVal("compte-category-custom", ""),
       tag: getVal("compte-tag", ""),
       tagCustom: getVal("compte-tag-custom", ""),
       description: getVal("compte-description", ""),
@@ -2534,6 +2546,30 @@
       return '<option value="' + s.key + '"' + (selectedKey === s.key ? " selected" : "") + ">" + sanitize(s.label) + "</option>";
     }).join("");
   }
+  function buildCategoryOptions(selectedKey) {
+    var html = '<option value="">' + (currentLang === "fr" ? "(aucune)" : "(none)") + "</option>";
+    var found = !selectedKey;
+    getCategoriesList().forEach(function(c) {
+      if (c.key === selectedKey) found = true;
+      html += '<option value="' + c.key + '"' + (selectedKey === c.key ? " selected" : "") + ">" + sanitize(c.label) + "</option>";
+    });
+    if (selectedKey && selectedKey !== "__new__" && !found) {
+      html += '<option value="' + sanitize(selectedKey) + '" selected>' + sanitize(selectedKey) + "</option>";
+    }
+    html += '<option value="__new__"' + (selectedKey === "__new__" ? " selected" : "") + ">+ " + (currentLang === "fr" ? "Cr\xE9er une nouvelle cat\xE9gorie..." : "Create new category...") + "</option>";
+    return html;
+  }
+  function handleCategorySelectChange(select) {
+    var customInput = document.getElementById("compte-category-custom");
+    if (!customInput) return;
+    if (select.value === "__new__") {
+      customInput.classList.remove("hidden");
+      customInput.focus();
+    } else {
+      customInput.classList.add("hidden");
+      customInput.value = "";
+    }
+  }
   function buildTagOptions(selectedKey) {
     var html = '<option value="">' + (currentLang === "fr" ? "(aucun)" : "(none)") + "</option>";
     var found = !selectedKey;
@@ -2611,7 +2647,7 @@
     html += ficheCard(
       "\u{1F3F7}\uFE0F",
       fr ? "Cat\xE9gorisation" : "Categorization",
-      ficheRow(t("fieldCategory"), compte.Category) + ficheRow(t("fieldTag"), getTagLabel(compte.Tag))
+      ficheRow(t("fieldCategory"), getCategoryLabel(compte.Category)) + ficheRow(t("fieldTag"), getTagLabel(compte.Tag))
     );
     html += "</div>";
     if (compte.Description) {
@@ -2631,6 +2667,7 @@
     var vNextActionDate = d ? d.nextActionDate : epochToInputDate(compte.Next_Action_Date);
     var vRelanceDate = d ? d.relanceDate : epochToInputDate(compte.Relance_Date);
     var vCategory = d ? d.category : compte.Category;
+    var vCategoryCustom = d ? d.categoryCustom : "";
     var vTag = d ? d.tag : compte.Tag;
     var vTagCustom = d ? d.tagCustom : "";
     var vDescription = d ? d.description : compte.Description;
@@ -2666,7 +2703,7 @@
     html += formField(t("fieldNextAction"), '<select id="compte-next-action" onchange="recalcRelanceDate()">' + buildNextActionOptions(vType, vNextAction) + "</select>");
     html += formField(t("fieldNextActionDate"), '<input id="compte-next-action-date" type="date" value="' + sanitize(vNextActionDate) + '" onchange="recalcRelanceDate()">');
     html += formField(t("fieldRelanceDate"), '<input id="compte-relance-date" type="date" value="' + sanitize(vRelanceDate) + '">');
-    html += formField(t("fieldCategory"), '<input id="compte-category" type="text" value="' + sanitize(vCategory) + '">');
+    html += formField(t("fieldCategory"), '<select id="compte-category" onchange="handleCategorySelectChange(this)">' + buildCategoryOptions(vCategory) + '</select><input id="compte-category-custom" type="text" class="' + (vCategory === "__new__" ? "" : "hidden") + '" value="' + sanitize(vCategoryCustom) + '" placeholder="' + (currentLang === "fr" ? "Nom de la nouvelle cat\xE9gorie" : "New category name") + '" style="margin-top:6px;">');
     html += formField(t("fieldTag"), '<select id="compte-tag" onchange="handleTagSelectChange(this)">' + buildTagOptions(vTag) + '</select><input id="compte-tag-custom" type="text" class="' + (vTag === "__new__" ? "" : "hidden") + '" value="' + sanitize(vTagCustom) + '" placeholder="' + (currentLang === "fr" ? "Nom du nouveau tag" : "New tag name") + '" style="margin-top:6px;">');
     html += formField(t("fieldWebsite"), '<input id="compte-website" type="text" placeholder="https://..." value="' + sanitize(vWebsite) + '">');
     html += '<div class="form-field form-field-address" style="position:relative;">';
@@ -3617,6 +3654,118 @@
     await syncChoiceColumnOptions(COMPTES_TABLE, getColumnName("comptes", "tag"), customTagsList);
     showToast(currentLang === "fr" ? "Tags enregistr\xE9s" : "Tags saved", "success");
   }
+  var defaultCategoriesList = [];
+  var customCategoriesList = null;
+  function getCategoriesList() {
+    return customCategoriesList || defaultCategoriesList;
+  }
+  function getCategoryLabel(key) {
+    if (!key) return "";
+    var found = getCategoriesList().find(function(c) {
+      return c.key === key;
+    });
+    return found ? found.label : key;
+  }
+  async function saveCategoriesList() {
+    await saveSetting("categories_list", JSON.stringify(customCategoriesList));
+  }
+  async function addCategoryValue(label) {
+    var list = getCategoriesList().slice();
+    var slug = slugifyTypeKey(label);
+    var existingKeys = list.map(function(c) {
+      return c.key;
+    });
+    var finalKey = slug, n = 2;
+    while (existingKeys.indexOf(finalKey) !== -1) {
+      finalKey = slug + "_" + n;
+      n++;
+    }
+    var newCategory = { key: finalKey, label, color: "#CCCCCC" };
+    list.push(newCategory);
+    customCategoriesList = list;
+    await saveCategoriesList();
+    await syncChoiceColumnOptions(COMPTES_TABLE, getColumnName("comptes", "category"), customCategoriesList);
+    refreshCategorySelects();
+    return newCategory;
+  }
+  var draftCategoriesList = null;
+  function renderCategoriesList() {
+    var list = draftCategoriesList || getCategoriesList();
+    var html = "";
+    if (!list.length) html += '<div class="empty-state">' + (currentLang === "fr" ? "Aucune cat\xE9gorie" : "No category") + "</div>";
+    list.forEach(function(c, idx) {
+      html += '<div class="kanban-status-edit-row">';
+      html += '<input type="color" value="' + (c.color || "#CCCCCC") + '" title="' + (currentLang === "fr" ? "Couleur du badge" : "Badge color") + '" onchange="updateCategoryDraftColor(' + idx + ', this.value)">';
+      html += '<input type="text" value="' + sanitize(c.label) + '" oninput="updateCategoryDraftLabel(' + idx + ', this.value)">';
+      html += '<button class="btn-icon" title="' + (currentLang === "fr" ? "Supprimer" : "Delete") + '" onclick="removeCategoryDraft(' + idx + ')">\u{1F5D1}\uFE0F</button>';
+      html += "</div>";
+    });
+    html += '<div class="kanban-status-edit-row">';
+    html += '<input type="text" id="new-category-name" placeholder="' + (currentLang === "fr" ? "Nom de la nouvelle cat\xE9gorie" : "New category name") + '" style="flex:1;">';
+    html += "</div>";
+    return html;
+  }
+  function updateCategoryDraftLabel(idx, val) {
+    if (!draftCategoriesList) draftCategoriesList = JSON.parse(JSON.stringify(getCategoriesList()));
+    draftCategoriesList[idx].label = val;
+  }
+  function updateCategoryDraftColor(idx, val) {
+    if (!draftCategoriesList) draftCategoriesList = JSON.parse(JSON.stringify(getCategoriesList()));
+    draftCategoriesList[idx].color = val;
+  }
+  function addCategoryDraft() {
+    if (!draftCategoriesList) draftCategoriesList = JSON.parse(JSON.stringify(getCategoriesList()));
+    var label = getVal("new-category-name", "").trim();
+    if (!label) {
+      showToast(currentLang === "fr" ? "Indiquez un nom de cat\xE9gorie avant d\u2019ajouter" : "Enter a category name before adding", "error");
+      return;
+    }
+    var slug = slugifyTypeKey(label);
+    var existingKeys = draftCategoriesList.map(function(c) {
+      return c.key;
+    });
+    var finalKey = slug, n = 2;
+    while (existingKeys.indexOf(finalKey) !== -1) {
+      finalKey = slug + "_" + n;
+      n++;
+    }
+    draftCategoriesList.push({ key: finalKey, label, color: "#CCCCCC" });
+    commitCategoriesList();
+  }
+  function removeCategoryDraft(idx) {
+    if (!draftCategoriesList) draftCategoriesList = JSON.parse(JSON.stringify(getCategoriesList()));
+    draftCategoriesList.splice(idx, 1);
+    document.getElementById("categories-list").innerHTML = renderCategoriesList();
+  }
+  async function commitCategoriesList() {
+    if (!draftCategoriesList) return;
+    var previousCategories = customCategoriesList;
+    customCategoriesList = draftCategoriesList;
+    draftCategoriesList = null;
+    try {
+      await saveCategoriesList();
+    } catch (e) {
+      customCategoriesList = previousCategories;
+      console.error("[CRM] \xC9chec sauvegarde des cat\xE9gories :", e);
+      showToast((currentLang === "fr" ? "\xC9chec de l\u2019enregistrement : " : "Save failed: ") + e.message, "error", 8e3);
+      return;
+    }
+    var listEl = document.getElementById("categories-list");
+    if (listEl) listEl.innerHTML = renderCategoriesList();
+    await syncChoiceColumnOptions(COMPTES_TABLE, getColumnName("comptes", "category"), customCategoriesList);
+    refreshCategorySelects();
+    showToast(currentLang === "fr" ? "Cat\xE9gories enregistr\xE9es" : "Categories saved", "success");
+  }
+  function refreshCategorySelects() {
+    var cats = getCategoriesList();
+    var kanbanSel = document.getElementById("kanban-category-select");
+    if (kanbanSel) {
+      var cur = kanbanSel.value;
+      kanbanSel.innerHTML = '<option value="">' + (currentLang === "fr" ? "Toutes cat\xE9gories" : "All categories") + "</option>" + cats.map(function(c) {
+        return '<option value="' + c.key + '"' + (cur === c.key ? " selected" : "") + ">" + sanitize(c.label) + "</option>";
+      }).join("");
+    }
+  }
   var defaultEquipeRoles = ["Commercial", "Manager", "Support", "Direction"];
   var customEquipeRoles = null;
   function getEquipeRoles() {
@@ -3693,6 +3842,12 @@
         } catch (e) {
         }
       }
+      if (_settingsCache.categories_list) {
+        try {
+          customCategoriesList = JSON.parse(_settingsCache.categories_list.value);
+        } catch (e) {
+        }
+      }
       if (_settingsCache.next_actions_prospect) {
         try {
           customNextActionsProspect = JSON.parse(_settingsCache.next_actions_prospect.value);
@@ -3710,6 +3865,7 @@
       syncChoiceColumnOptions(COMPTES_TABLE, getColumnName("comptes", "status"), getKanbanStatuses());
       syncChoiceColumnOptions(COMPTES_TABLE, getColumnName("comptes", "nextAction"), getAllNextActionsMerged());
       syncChoiceColumnOptions(COMPTES_TABLE, getColumnName("comptes", "tag"), getTagsList());
+      syncChoiceColumnOptions(COMPTES_TABLE, getColumnName("comptes", "category"), getCategoriesList());
       if (_settingsCache.equipe_roles) {
         try {
           customEquipeRoles = JSON.parse(_settingsCache.equipe_roles.value);
@@ -3758,12 +3914,22 @@
     html += "</div>";
     html += "</div>";
     if (!draftTagsList) draftTagsList = JSON.parse(JSON.stringify(getTagsList()));
-    html += '<div class="settings-section" style="margin-bottom:14px;">';
+    if (!draftCategoriesList) draftCategoriesList = JSON.parse(JSON.stringify(getCategoriesList()));
+    html += '<div class="settings-row-2col">';
+    html += '<div class="settings-section">';
     html += "<h3>" + (currentLang === "fr" ? "Tags" : "Tags") + "</h3>";
     html += '<p class="settings-hint">' + (currentLang === "fr" ? "Liste des tags disponibles sur une fiche compte (choix unique). Peuvent aussi \xEAtre cr\xE9\xE9s directement depuis la fiche." : "Available tags on an account record (single choice). Can also be created directly from the record.") + "</p>";
     html += '<div id="tags-list">' + renderTagsList() + "</div>";
     html += '<button class="btn btn-secondary" onclick="addTagDraft()">+ ' + (currentLang === "fr" ? "Ajouter un tag" : "Add a tag") + "</button>";
     html += '<button class="btn btn-primary" style="margin-left:8px;" onclick="commitTagsList()">' + t("save") + "</button>";
+    html += "</div>";
+    html += '<div class="settings-section">';
+    html += "<h3>" + (currentLang === "fr" ? "Cat\xE9gories" : "Categories") + "</h3>";
+    html += '<p class="settings-hint">' + (currentLang === "fr" ? "Liste des cat\xE9gories disponibles sur une fiche compte (choix unique), utilis\xE9es aussi pour le filtre du Kanban. Peuvent aussi \xEAtre cr\xE9\xE9es directement depuis la fiche." : "Available categories on an account record (single choice), also used for the Kanban filter. Can also be created directly from the record.") + "</p>";
+    html += '<div id="categories-list">' + renderCategoriesList() + "</div>";
+    html += '<button class="btn btn-secondary" onclick="addCategoryDraft()">+ ' + (currentLang === "fr" ? "Ajouter une cat\xE9gorie" : "Add a category") + "</button>";
+    html += '<button class="btn btn-primary" style="margin-left:8px;" onclick="commitCategoriesList()">' + t("save") + "</button>";
+    html += "</div>";
     html += "</div>";
     html += '<div class="settings-row-2col">';
     html += '<div class="settings-section">';
@@ -4020,6 +4186,7 @@
   }
   function refreshAllViews() {
     refreshTypeSelects();
+    refreshCategorySelects();
     updateStatsBadges();
     if (currentTab === "kanban") renderKanbanView();
     else if (currentTab === "table") renderTableView();
@@ -4153,6 +4320,7 @@
   }
   Object.assign(window, {
     addAccountTypeDraft,
+    addCategoryDraft,
     addContact,
     addContract,
     addCrmComment,
@@ -4167,6 +4335,7 @@
     closeAllPopups,
     closeModal,
     commitAccountTypes,
+    commitCategoriesList,
     commitKanbanStatuses,
     commitNextActions,
     commitTagsList,
@@ -4181,6 +4350,7 @@
     editCrmComment,
     exportComptesToCsv,
     exportContactData,
+    handleCategorySelectChange,
     handleCsvImport,
     handleEquipeRoleSelectChange,
     handleExcelImport,
@@ -4199,6 +4369,7 @@
     recalcRelanceDate,
     refreshNextActionOptions,
     removeAccountTypeDraft,
+    removeCategoryDraft,
     removeKanbanStatusDraft,
     removeNextActionDraft,
     removeTagDraft,
@@ -4212,6 +4383,7 @@
     setCarteMetric,
     setCarteMode,
     setContactConsent,
+    setFilterCategory,
     setFilterType,
     setKanbanSearch,
     setKanbanShowAll,
@@ -4224,6 +4396,8 @@
     triggerExcelImport,
     updateAccountTypeDraftColor,
     updateAccountTypeDraftLabel,
+    updateCategoryDraftColor,
+    updateCategoryDraftLabel,
     updateFileLabel,
     updateKanbanStatusDraft,
     updateKanbanStatusFlag,

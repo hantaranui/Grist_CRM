@@ -26,6 +26,8 @@ Cochez les cases au fur et à mesure de vos tests, et signalez-moi les bugs trou
 
 ### Filtres / recherche
 - [x] Le filtre par type (Tous / Client / Prospect / Ancien) fonctionne
+- [x] Le filtre par Catégorie (nouveau menu déroulant) ne garde que les comptes de la catégorie choisie, toutes colonnes confondues
+- [x] Choisir "Toutes catégories" réaffiche tous les comptes
 - [x] La recherche texte (si présente sur cet onglet) filtre correctement
 
 ### Drag & drop — gestion automatique du statut Client/Prospect
@@ -106,6 +108,9 @@ Cochez les cases au fur et à mesure de vos tests, et signalez-moi les bugs trou
 
 ### Onglet Modifier
 - [ ] Tous les champs se pré-remplissent avec les valeurs actuelles
+- [x] Le champ Catégorie est un menu déroulant (choix unique), pas du texte libre
+- [x] Choisir "+ Créer une nouvelle catégorie..." affiche un champ de saisie ; saisir un nom puis Enregistrer crée la catégorie (visible ensuite dans Paramètres et dans le filtre Kanban) et l'assigne à la fiche
+- [x] Choisir "+ Créer une nouvelle catégorie..." puis Enregistrer **sans saisir de nom** n'assigne aucune catégorie (pas d'erreur bloquante)
 - [ ] Le champ Tag est un menu déroulant (choix unique), pas du texte libre
 - [ ] Choisir "+ Créer un nouveau tag..." affiche un champ de saisie ; saisir un nom puis Enregistrer crée le tag (visible ensuite dans Paramètres) et l'assigne à la fiche
 - [ ] Choisir "+ Créer un nouveau tag..." puis Enregistrer **sans saisir de nom** n'assigne aucun tag (pas d'erreur bloquante)
@@ -199,6 +204,12 @@ Cochez les cases au fur et à mesure de vos tests, et signalez-moi les bugs trou
 - [ ] Supprimer un tag depuis Paramètres fonctionne
 - [ ] "Enregistrer" persiste bien en base (CRM_Parametres, clé `tags_list`) et synchronise la liste de choix native de la colonne `Tag` dans Grist
 
+### Catégories
+- [x] Liste des catégories modifiable (libellé, couleur), séparément de la table CRM_Categories (supprimée)
+- [x] Ajouter une catégorie depuis Paramètres fonctionne (slug généré, pas de collision)
+- [x] Supprimer une catégorie depuis Paramètres fonctionne
+- [x] "Enregistrer" persiste bien en base (CRM_Parametres, clé `categories_list`), synchronise la liste de choix native de la colonne `Categorie` dans Grist, et met à jour le filtre Catégorie du Kanban
+
 ### Champ personnalisé
 - [ ] Ajouter un champ (Comptes/Contacts/Contrats/Tâches), types Texte/Nombre/Date/Case à cocher
 - [ ] Rejet propre si le nom de champ est vide ou déjà existant
@@ -225,4 +236,5 @@ Cochez les cases au fur et à mesure de vos tests, et signalez-moi les bugs trou
 | 2 | Journal d'activité (CRM_JournalActivite) | Toutes les actions (création/modification/suppression de compte, déplacement Kanban, conversion en client, suppression RGPD contact) étaient journalisées, alors que seules les notes et les tâches doivent l'être. | Mineur (demande produit) | ✅ Corrigé |
 | 3 | Pipeline (Kanban) — Statut Client/Prospect | Le passage prospect → client ne fonctionnait que dans un sens (glisser vers "Contrat signé"). Aucun moyen de revenir en arrière automatiquement, et le réglage "masquer les clients depuis N jours" ne correspondait plus au besoin. | Mineur (demande produit) | ✅ Corrigé |
 | 4 | Fiche compte — Tags | Le champ Tag était en texte libre (valeurs incohérentes possibles) et la table CRM_Tags existait mais n'était jamais exploitée par le widget. Demande : passer Tag en choix unique géré depuis Paramètres, avec création à la volée depuis la fiche. | Mineur (demande produit) | ✅ Corrigé |
+| 5 | Fiche compte + Pipeline — Catégories | Le champ Catégorie était en texte libre et la table CRM_Categories existait mais n'était jamais exploitée. Demande : passer Categorie en choix unique géré depuis Paramètres (création à la volée depuis la fiche), et ajouter un filtre par Catégorie dans le Kanban. | Mineur (demande produit) | ✅ Corrigé |
 | | | | | |

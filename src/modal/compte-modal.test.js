@@ -34,3 +34,18 @@ describe('openNewCompteModal — champ Tag (choix unique + création à la volé
     expect(customInput.classList.contains('hidden')).toBe(true);
   });
 });
+
+describe('openNewCompteModal — champ Catégorie (choix unique + création à la volée)', () => {
+  beforeEach(() => {
+    globalThis.grist = createMockGrist({});
+  });
+
+  it('propose l’option "+ Créer une nouvelle catégorie..." et masque le champ personnalisé par défaut', () => {
+    openNewCompteModal('prospect');
+    var select = document.getElementById('compte-category');
+    var customInput = document.getElementById('compte-category-custom');
+    var options = Array.from(select.options).map(function(o) { return o.value; });
+    expect(options).toContain('__new__');
+    expect(customInput.classList.contains('hidden')).toBe(true);
+  });
+});

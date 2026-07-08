@@ -477,6 +477,9 @@
           <option value="prospect">Prospect</option>
           <option value="ancien">Ancien client</option>
         </select>
+        <select id="kanban-category-select" onchange="setFilterCategory(this.value)">
+          <option value="">Toutes catégories</option>
+        </select>
         <input type="search" id="kanban-search-input" placeholder="Rechercher..." oninput="setKanbanSearch(this.value)">
         <label class="kanban-show-all-toggle"><input type="checkbox" id="kanban-show-all-toggle" onchange="setKanbanShowAll(this.checked)"> Afficher tous les clients</label>
       </div>
@@ -545,6 +548,6 @@
   <div id="modal-container" class="hidden"></div>
   <div id="toast-container"></div>
 
-  <script src="widget.js?t=20260708d"></script>
+  <script src="widget.js?t=20260708e"></script>
 </body>
 </html>

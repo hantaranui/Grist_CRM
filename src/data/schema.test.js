@@ -1,7 +1,7 @@
 // Flux critiques : création des tables sur un document neuf, et migrations sur un document
-// existant — colonne Prochaine_Action en Choix unique, colonne Tag en Choix unique +
-// suppression de la table CRM_Tags devenue inutile, et nettoyage complet de l'ancienne
-// file d'attente email (colonnes + réglages webhook_url/email_templates).
+// existant — colonne Prochaine_Action en Choix unique, colonnes Tag et Categorie en Choix
+// unique + suppression des tables CRM_Tags/CRM_Categories devenues inutiles, et nettoyage
+// complet de l'ancienne file d'attente email (colonnes + réglages webhook_url/email_templates).
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { createMockGrist } from '../../test/mock-grist.js';
 
@@ -34,6 +34,14 @@ describe('ensureTables — document neuf', () => {
     expect(globalThis.grist._tables.CRM_Comptes.columnTypes.Tag).toBe('Choice');
     expect(Object.keys(globalThis.grist._tables)).not.toContain('CRM_Tags');
   });
+
+  it('crée Categorie en type Choice (pas Texte libre) et ne crée plus la table CRM_Categories', async () => {
+    globalThis.grist = createMockGrist({});
+    var schema = await import('./schema.js');
+    await schema.ensureTables();
+    expect(globalThis.grist._tables.CRM_Comptes.columnTypes.Categorie).toBe('Choice');
+    expect(Object.keys(globalThis.grist._tables)).not.toContain('CRM_Categories');
+  });
 });
 
 describe('ensureTables — document existant avec CRM_Tags et Tag en Texte libre', () => {
@@ -56,6 +64,29 @@ describe('ensureTables — document existant avec CRM_Tags et Tag en Texte libre
     expect(Object.keys(globalThis.grist._tables)).not.toContain('CRM_Tags');
     expect(globalThis.grist._tables.CRM_Comptes.columnTypes.Tag).toBe('Choice');
     expect(globalThis.grist._tables.CRM_Comptes.rows.get(1).Tag).toBe('fidèle');
+  });
+});
+
+describe('ensureTables — document existant avec CRM_Categories et Categorie en Texte libre', () => {
+  beforeEach(() => {
+    globalThis.grist = createMockGrist({
+      CRM_Comptes: {
+        columns: ['Nom', 'Categorie'],
+        rows: [{ id: 1, Nom: 'Client historique', Categorie: 'Artisanat' }]
+      },
+      CRM_Categories: {
+        columns: ['Nom', 'Couleur', 'Ordre'],
+        rows: [{ id: 1, Nom: 'Artisanat', Couleur: '#22c55e', Ordre: 1 }]
+      }
+    });
+  });
+
+  it('supprime la table CRM_Categories et convertit Categorie en Choix unique sans perdre les données', async () => {
+    var schema = await import('./schema.js');
+    await schema.ensureTables();
+    expect(Object.keys(globalThis.grist._tables)).not.toContain('CRM_Categories');
+    expect(globalThis.grist._tables.CRM_Comptes.columnTypes.Categorie).toBe('Choice');
+    expect(globalThis.grist._tables.CRM_Comptes.rows.get(1).Categorie).toBe('Artisanat');
   });
 });
 

@@ -12,7 +12,6 @@ export var contracts = [];
 export var equipe = [];
 export var crmComments = [];
 export var crmTasks = [];
-export var categories = [];
 export var activityLog = [];
 
 export var currentFilterType = null;       // null | 'client' | 'prospect' | 'ancien'
@@ -39,6 +38,10 @@ export function setCurrentUserEmail(email) {
 
 export function setCurrentFilterType(value) {
   currentFilterType = value;
+}
+
+export function setCurrentFilterCategory(value) {
+  currentFilterCategory = value;
 }
 
 export function setKanbanSearchState(value) {

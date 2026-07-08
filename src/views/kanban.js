@@ -9,7 +9,7 @@ import { formatDate } from '../utils/dates.js';
 import { getFilteredComptes, isRelanceOverdue, isRelanceUpcoming } from '../data/filtering.js';
 import { getCompteById, getPrimaryContact } from '../data/relations.js';
 import { loadAllData } from '../data/load.js';
-import { setCurrentFilterType, setKanbanSearchState, setKanbanShowAllState } from '../state.js';
+import { setCurrentFilterType, setCurrentFilterCategory, setKanbanSearchState, setKanbanShowAllState } from '../state.js';
 import {
   showToast, t, currentLang, getKanbanStatuses,
   getAccountTypeLabel, getNextActionLabel, refreshAllViews
@@ -144,5 +144,10 @@ export function setKanbanShowAll(checked) {
 
 export function setFilterType(value) {
   setCurrentFilterType(value || null);
+  refreshAllViews();
+}
+
+export function setFilterCategory(value) {
+  setCurrentFilterCategory(value || null);
   refreshAllViews();
 }

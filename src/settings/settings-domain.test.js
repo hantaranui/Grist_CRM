@@ -1,6 +1,7 @@
-// Flux critique : gestion de la liste de tags (CRM_Comptes.Tag, colonne Choix unique) —
-// création à la volée depuis addTagValue() (utilisée par la fiche compte), persistance dans
-// CRM_Parametres, et synchronisation de la liste de choix native sur la colonne Grist.
+// Flux critique : gestion des listes de tags et catégories (CRM_Comptes.Tag/Categorie,
+// colonnes Choix unique) — création à la volée depuis addTagValue()/addCategoryValue()
+// (utilisées par la fiche compte), persistance dans CRM_Parametres, et synchronisation de la
+// liste de choix native sur la colonne Grist.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { createMockGrist } from '../../test/mock-grist.js';
 
@@ -34,5 +35,34 @@ describe('addTagValue — création de tag à la volée', () => {
     var second = await settings.addTagValue('Urgent');
     expect(second.key).not.toBe('urgent');
     expect(second.key).toBe('urgent_2');
+  });
+});
+
+describe('addCategoryValue — création de catégorie à la volée', () => {
+  beforeEach(() => {
+    globalThis.grist = createMockGrist({
+      CRM_Comptes: { columns: ['Nom', 'Categorie'], rows: [] }
+    });
+  });
+
+  it('ajoute la catégorie à la liste, la persiste dans CRM_Parametres et la synchronise sur la colonne Categorie', async () => {
+    var settings = await import('./settings-domain.js');
+    var newCategory = await settings.addCategoryValue('Artisanat');
+
+    expect(newCategory.key).toBe('artisanat');
+    expect(settings.getCategoriesList().map(function(c) { return c.key; })).toContain('artisanat');
+    expect(settings.getCategoryLabel('artisanat')).toBe('Artisanat');
+
+    var paramRows = Array.from(globalThis.grist._tables.CRM_Parametres.rows.values());
+    var categoriesSetting = paramRows.find(function(r) { return r.Cle === 'categories_list'; });
+    expect(JSON.parse(categoriesSetting.Valeur).some(function(c) { return c.key === 'artisanat'; })).toBe(true);
+  });
+
+  it('évite les doublons de clé si deux catégories ont un nom proche', async () => {
+    var settings = await import('./settings-domain.js');
+    await settings.addCategoryValue('Commerce');
+    var second = await settings.addCategoryValue('Commerce');
+    expect(second.key).not.toBe('commerce');
+    expect(second.key).toBe('commerce_2');
   });
 });

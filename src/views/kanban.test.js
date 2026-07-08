@@ -1,5 +1,6 @@
 // Flux critique : gestion automatique du statut Client/Prospect au fil du pipeline Kanban,
-// et affichage des clients les plus récents (limite de 15, "Afficher tous les clients").
+// affichage des clients les plus récents (limite de 15, "Afficher tous les clients"), et
+// filtre par Catégorie.
 import { describe, it, expect, beforeEach } from 'vitest';
 import { createMockGrist } from '../../test/mock-grist.js';
 import { comptes } from '../state.js';
@@ -102,5 +103,36 @@ describe('Kanban — affichage des clients récents (colonne "Contrat signé")',
     expect(ids).toHaveLength(20);
     expect(ids[0]).toBe(20);
     state.setKanbanShowAllState(false); // ne pas polluer les autres tests du fichier
+  });
+});
+
+describe('Kanban — filtre par Catégorie', () => {
+  beforeEach(() => {
+    globalThis.grist = createMockGrist({});
+    comptes.length = 0;
+    comptes.push({ id: 1, Name: 'Boulangerie', Type: 'prospect', Status: 'nouveau', Category: 'commerce' });
+    comptes.push({ id: 2, Name: 'Cabinet Archi', Type: 'prospect', Status: 'nouveau', Category: 'architecture' });
+    ensureBoard();
+  });
+
+  function nouveauColumnIds() {
+    var container = document.querySelector('.kanban-cards[data-status="nouveau"]');
+    var html = container.innerHTML;
+    var matches = html.match(/openEditCompteModal\((\d+)\)/g) || [];
+    return matches.map(function(m) { return parseInt(m.match(/\d+/)[0], 10); });
+  }
+
+  it('setFilterCategory ne garde que les comptes de la catégorie choisie', async () => {
+    var kanban = await import('./kanban.js');
+    kanban.setFilterCategory('commerce');
+    expect(nouveauColumnIds()).toEqual([1]);
+    kanban.setFilterCategory(''); // ne pas polluer les autres tests du fichier
+  });
+
+  it('setFilterCategory(\'\') réaffiche tous les comptes (toutes catégories)', async () => {
+    var kanban = await import('./kanban.js');
+    kanban.setFilterCategory('architecture');
+    kanban.setFilterCategory('');
+    expect(nouveauColumnIds().sort()).toEqual([1, 2]);
   });
 });

@@ -10,7 +10,7 @@ npm test
 ```
 
 34 tests sur les fonctions utilitaires pures + tests d'intégration ajoutés au fil des
-corrections (voir ci-dessous), soit 77 tests au total, répartis sur 13 fichiers.
+corrections (voir ci-dessous), soit 86 tests au total, répartis sur 13 fichiers.
 
 ## Deux niveaux de test
 
@@ -226,6 +226,46 @@ fichier.
     "+ Créer un nouveau tag..." avec le champ de saisie personnalisé masqué par défaut.
 - **Résultat** : ✅ 6 tests passent (2 dans schema.test.js + 2 dans settings-domain.test.js +
   2 dans comptes.test.js) + 1 dans compte-modal.test.js.
+
+### Catégories : choix unique géré dans Paramètres + création à la volée + filtre Kanban
+
+- **Contexte** : demande produit — même problème que pour les Tags : le champ Categorie de la
+  fiche compte était en texte libre, et la table `CRM_Categories` existait dans le schéma mais
+  n'était jamais lue par aucune vue (donnée morte). Demande additionnelle : un filtre par
+  Catégorie dans le Kanban, qui n'existait pas alors que `currentFilterCategory` existait déjà
+  côté filtrage (`src/data/filtering.js`) sans aucune UI pour le renseigner.
+- **Correction** : exactement le même traitement que pour les Tags (voir entrée précédente),
+  appliqué à `Categorie` :
+  - Retrait complet de `CRM_Categories` ; migration `RemoveTable` pour les documents existants.
+  - Colonne `Categorie` passée en `Choice` ; migration `ModifyColumn` idempotente.
+  - Liste de catégories personnalisable dans Paramètres (`getCategoriesList()`/
+    `commitCategoriesList()` dans `src/settings/settings-domain.js`), persistée sous la clé
+    `categories_list`, affichée à côté du bloc Tags.
+  - Création à la volée depuis la fiche compte (`addCategoryValue()`, même mécanisme que pour
+    les tags — option "+ Créer une nouvelle catégorie..." dans un `<select>`).
+  - Nouveau filtre Kanban : `<select id="kanban-category-select">` dans la barre d'outils
+    (`index.html`), piloté par `setFilterCategory()` (`src/views/kanban.js`, symétrique de
+    `setFilterType()`) qui appelle `setCurrentFilterCategory()` (`src/state.js`, nouveau
+    setter) puis `refreshAllViews()`. La liste d'options est peuplée par
+    `refreshCategorySelects()`, appelée au chargement et à chaque modification des catégories
+    dans Paramètres (comme `refreshTypeSelects()` pour les types de comptes).
+- **Scénario de test** :
+  - `src/data/schema.test.js` — Categorie créée en `Choice` sur un document neuf (pas de table
+    `CRM_Categories` créée) ; sur un document existant avec `CRM_Categories` peuplée et
+    `Categorie` en texte libre, vérifie que la table est supprimée, la colonne convertie, et
+    les données conservées.
+  - `src/settings/settings-domain.test.js` — `addCategoryValue()` ajoute la catégorie à la
+    liste, la persiste dans `CRM_Parametres`, et évite les collisions de clé.
+  - `src/crud/comptes.test.js` — enregistrer une fiche avec "+ Créer une nouvelle
+    catégorie..." crée la catégorie et l'assigne ; sans nom saisi, aucune catégorie n'est
+    assignée.
+  - `src/modal/compte-modal.test.js` — le formulaire de création propose bien l'option
+    "+ Créer une nouvelle catégorie...".
+  - `src/views/kanban.test.js` — `setFilterCategory()` ne garde que les comptes de la
+    catégorie choisie (toutes colonnes confondues), et réaffiche tout quand on repasse sur
+    "Toutes catégories".
+- **Résultat** : ✅ 9 tests passent (2 dans schema.test.js + 2 dans settings-domain.test.js +
+  2 dans comptes.test.js + 1 dans compte-modal.test.js + 2 dans kanban.test.js).
 
 ---
 

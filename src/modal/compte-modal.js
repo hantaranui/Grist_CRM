@@ -14,7 +14,7 @@ import { isStageStopFollowUp } from '../data/filtering.js';
 import {
   t, currentLang, getAccountTypeLabel, getAccountTypes, getStatusColor, getStatusLabel,
   getKanbanStatuses, getNextActions, getNextActionReminderDays, getNextActionLabel,
-  getTagsList, getTagLabel
+  getTagsList, getTagLabel, getCategoriesList, getCategoryLabel
 } from '../app.js';
 
 export var editModalActiveTab = 'fiche';
@@ -46,6 +46,7 @@ function captureInfoDraftIfPresent() {
     nextActionDate: getVal('compte-next-action-date', ''),
     relanceDate: getVal('compte-relance-date', ''),
     category: getVal('compte-category', ''),
+    categoryCustom: getVal('compte-category-custom', ''),
     tag: getVal('compte-tag', ''),
     tagCustom: getVal('compte-tag-custom', ''),
     description: getVal('compte-description', ''),
@@ -161,6 +162,34 @@ function buildStatusOptions(selectedKey) {
   }).join('');
 }
 
+function buildCategoryOptions(selectedKey) {
+  var html = '<option value="">' + (currentLang === 'fr' ? '(aucune)' : '(none)') + '</option>';
+  var found = !selectedKey;
+  getCategoriesList().forEach(function(c) {
+    if (c.key === selectedKey) found = true;
+    html += '<option value="' + c.key + '"' + (selectedKey === c.key ? ' selected' : '') + '>' + sanitize(c.label) + '</option>';
+  });
+  // Valeur existante (migrée depuis l'ancien champ texte libre) qui ne correspond à aucune
+  // catégorie connue : on l'ajoute quand même comme option pour ne pas la perdre silencieusement.
+  if (selectedKey && selectedKey !== '__new__' && !found) {
+    html += '<option value="' + sanitize(selectedKey) + '" selected>' + sanitize(selectedKey) + '</option>';
+  }
+  html += '<option value="__new__"' + (selectedKey === '__new__' ? ' selected' : '') + '>+ ' + (currentLang === 'fr' ? 'Créer une nouvelle catégorie...' : 'Create new category...') + '</option>';
+  return html;
+}
+
+export function handleCategorySelectChange(select) {
+  var customInput = document.getElementById('compte-category-custom');
+  if (!customInput) return;
+  if (select.value === '__new__') {
+    customInput.classList.remove('hidden');
+    customInput.focus();
+  } else {
+    customInput.classList.add('hidden');
+    customInput.value = '';
+  }
+}
+
 function buildTagOptions(selectedKey) {
   var html = '<option value="">' + (currentLang === 'fr' ? '(aucun)' : '(none)') + '</option>';
   var found = !selectedKey;
@@ -253,7 +282,7 @@ function renderFicheTab(compte) {
   html += ficheCard('📍', fr ? 'Adresse' : 'Address', addressRowsHtml);
 
   html += ficheCard('🏷️', fr ? 'Catégorisation' : 'Categorization',
-    ficheRow(t('fieldCategory'), compte.Category) +
+    ficheRow(t('fieldCategory'), getCategoryLabel(compte.Category)) +
     ficheRow(t('fieldTag'), getTagLabel(compte.Tag))
   );
 
@@ -277,6 +306,7 @@ function renderInfoTab(compte) {
   var vNextActionDate = d ? d.nextActionDate : epochToInputDate(compte.Next_Action_Date);
   var vRelanceDate = d ? d.relanceDate : epochToInputDate(compte.Relance_Date);
   var vCategory = d ? d.category : compte.Category;
+  var vCategoryCustom = d ? d.categoryCustom : '';
   var vTag = d ? d.tag : compte.Tag;
   var vTagCustom = d ? d.tagCustom : '';
   var vDescription = d ? d.description : compte.Description;
@@ -320,7 +350,8 @@ function renderInfoTab(compte) {
   html += formField(t('fieldNextAction'), '<select id="compte-next-action" onchange="recalcRelanceDate()">' + buildNextActionOptions(vType, vNextAction) + '</select>');
   html += formField(t('fieldNextActionDate'), '<input id="compte-next-action-date" type="date" value="' + sanitize(vNextActionDate) + '" onchange="recalcRelanceDate()">');
   html += formField(t('fieldRelanceDate'), '<input id="compte-relance-date" type="date" value="' + sanitize(vRelanceDate) + '">');
-  html += formField(t('fieldCategory'), '<input id="compte-category" type="text" value="' + sanitize(vCategory) + '">');
+  html += formField(t('fieldCategory'), '<select id="compte-category" onchange="handleCategorySelectChange(this)">' + buildCategoryOptions(vCategory) + '</select>' +
+    '<input id="compte-category-custom" type="text" class="' + (vCategory === '__new__' ? '' : 'hidden') + '" value="' + sanitize(vCategoryCustom) + '" placeholder="' + (currentLang === 'fr' ? 'Nom de la nouvelle catégorie' : 'New category name') + '" style="margin-top:6px;">');
   html += formField(t('fieldTag'), '<select id="compte-tag" onchange="handleTagSelectChange(this)">' + buildTagOptions(vTag) + '</select>' +
     '<input id="compte-tag-custom" type="text" class="' + (vTag === '__new__' ? '' : 'hidden') + '" value="' + sanitize(vTagCustom) + '" placeholder="' + (currentLang === 'fr' ? 'Nom du nouveau tag' : 'New tag name') + '" style="margin-top:6px;">');
   html += formField(t('fieldWebsite'), '<input id="compte-website" type="text" placeholder="https://..." value="' + sanitize(vWebsite) + '">');

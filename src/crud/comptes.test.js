@@ -125,6 +125,39 @@ describe('saveCompteFromModal(null) — création d’un nouveau tag depuis la f
   });
 });
 
+describe('saveCompteFromModal(null) — création d’une nouvelle catégorie depuis la fiche', () => {
+  beforeEach(() => {
+    globalThis.grist = createMockGrist({
+      CRM_Comptes: { columns: ['Nom', 'Type', 'Statut', 'Priorite', 'Cree_Le', 'Categorie'], rows: [] }
+    });
+    openNewCompteModal('prospect');
+  });
+
+  it('crée la catégorie choisie ("+ Créer une nouvelle catégorie...") et l’assigne à la fiche', async () => {
+    document.getElementById('compte-name').value = 'Prospect avec nouvelle catégorie';
+    document.getElementById('compte-category').value = '__new__';
+    document.getElementById('compte-category-custom').value = 'Artisanat';
+    await saveCompteFromModal(null);
+
+    var rows = Array.from(globalThis.grist._tables.CRM_Comptes.rows.values());
+    expect(rows[0].Categorie).toBe('artisanat');
+
+    var paramRows = Array.from(globalThis.grist._tables.CRM_Parametres.rows.values());
+    var categoriesSetting = paramRows.find(function(r) { return r.Cle === 'categories_list'; });
+    expect(JSON.parse(categoriesSetting.Valeur).some(function(c) { return c.key === 'artisanat' && c.label === 'Artisanat'; })).toBe(true);
+  });
+
+  it('n’assigne aucune catégorie si "Créer une nouvelle catégorie" est choisi sans saisir de nom', async () => {
+    document.getElementById('compte-name').value = 'Prospect sans catégorie';
+    document.getElementById('compte-category').value = '__new__';
+    document.getElementById('compte-category-custom').value = '   ';
+    await saveCompteFromModal(null);
+
+    var rows = Array.from(globalThis.grist._tables.CRM_Comptes.rows.values());
+    expect(rows[0].Categorie).toBe('');
+  });
+});
+
 describe('saveCompteFromModal(id) — mise à jour d’une fiche existante', () => {
   beforeEach(async () => {
     globalThis.grist = createMockGrist({

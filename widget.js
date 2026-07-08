@@ -1055,7 +1055,6 @@
     var contactEmail = getVal("compte-contact-email", "").trim();
     var contactPhone = getVal("compte-contact-phone", "").trim();
     try {
-      var oldCompte = isNew ? null : getCompteById(compteId);
       var newId = compteId;
       if (isNew) {
         var res = await grist.docApi.applyUserActions([["AddRecord", COMPTES_TABLE, null, record]]);
@@ -1079,14 +1078,8 @@
       }
       if (isNew) {
         showToast(t("compteCreated"), "success");
-        logActivity("compte_created", newId, name, "");
       } else {
         showToast(t("compteUpdated"), "success");
-        var changes = [];
-        if (oldCompte && oldCompte.Status !== record[getColumnName("comptes", "status")]) {
-          changes.push(getStatusLabel(oldCompte.Status) + " \u2192 " + getStatusLabel(record[getColumnName("comptes", "status")]));
-        }
-        logActivity("compte_updated", compteId, name, changes.join(", "));
       }
       closeModal();
       clearEditModalDraft();
@@ -1098,7 +1091,6 @@
   }
   async function deleteCompte(compteId) {
     if (!isOwner) return;
-    var compte = getCompteById(compteId);
     var confirmed = await showConfirmModal(t("confirmDelete"), "Supprimer la fiche");
     if (!confirmed) return;
     try {
@@ -1118,7 +1110,6 @@
       actions.push(["RemoveRecord", COMPTES_TABLE, compteId]);
       await grist.docApi.applyUserActions(actions);
       showToast(t("compteDeleted"), "info");
-      logActivity("compte_deleted", compteId, compte ? compte.Name : "", "");
       await loadAllData();
     } catch (e) {
       console.error("[CRM] Error deleting compte:", e);
@@ -1204,12 +1195,8 @@
       "Suppression RGPD"
     );
     if (!confirmed) return;
-    var contact = contacts.find(function(c) {
-      return c.id === contactId;
-    });
     try {
       await grist.docApi.applyUserActions([["RemoveRecord", CONTACTS_TABLE, contactId]]);
-      logActivity("rgpd_delete_contact", compteId, contact ? contact.Name : "", "Suppression RGPD d\xE9finitive");
       showToast("Contact supprim\xE9 d\xE9finitivement", "info");
       await loadAllData();
       openEditCompteModal(compteId, true);
@@ -1326,7 +1313,12 @@
     var confirmed = await showConfirmModal("Supprimer cette note ?", "Supprimer la note");
     if (!confirmed) return;
     try {
+      var comment = crmComments.find(function(c) {
+        return c.id === commentId;
+      });
+      var compte = getCompteById(compteId);
       await grist.docApi.applyUserActions([["RemoveRecord", COMMENTAIRES_TABLE, commentId]]);
+      logActivity("comment_deleted", compteId, compte ? compte.Name : "", comment ? comment.Content.substring(0, 80) : "");
       showToast("Note supprim\xE9e", "info");
       await loadAllData();
       openEditCompteModal(compteId, true);
@@ -1383,6 +1375,8 @@
     try {
       var record = { Contenu: newText };
       await grist.docApi.applyUserActions([["UpdateRecord", COMMENTAIRES_TABLE, commentId, record]]);
+      var compte = getCompteById(compteId);
+      logActivity("comment_edited", compteId, compte ? compte.Name : "", newText.substring(0, 80));
       showToast("Note mise \xE0 jour", "success");
       await loadAllData();
       openEditCompteModal(compteId, true);
@@ -1406,6 +1400,8 @@
     };
     try {
       await grist.docApi.applyUserActions([["AddRecord", TACHES_TABLE, null, record]]);
+      var compte = getCompteById(compteId);
+      logActivity("task_added", compteId, compte ? compte.Name : "", title);
       showToast("T\xE2che ajout\xE9e", "success");
       await loadAllData();
       openEditCompteModal(compteId, true);
@@ -1420,8 +1416,6 @@
       setField(record, "comptes", "nextAction", "");
       setField(record, "comptes", "relanceDate", null);
       await grist.docApi.applyUserActions([["UpdateRecord", COMPTES_TABLE, compteId, record]]);
-      var compte = getCompteById(compteId);
-      logActivity("relance_handled", compteId, compte ? compte.Name : "", "");
       showToast("Relance marqu\xE9e comme trait\xE9e", "success");
       await loadAllData();
       openEditCompteModal(compteId, true);
@@ -1433,6 +1427,11 @@
   async function toggleCrmTask(taskId, compteId, done) {
     try {
       await grist.docApi.applyUserActions([["UpdateRecord", TACHES_TABLE, taskId, { Statut: done ? "fait" : "a_faire" }]]);
+      var task = crmTasks.find(function(tk) {
+        return tk.id === taskId;
+      });
+      var compte = getCompteById(compteId);
+      logActivity(done ? "task_completed" : "task_reopened", compteId, compte ? compte.Name : "", task ? task.Title : "");
       await loadAllData();
       openEditCompteModal(compteId, true);
     } catch (e) {
@@ -1444,7 +1443,12 @@
     var confirmed = await showConfirmModal("Supprimer cette t\xE2che ?", "Supprimer la t\xE2che");
     if (!confirmed) return;
     try {
+      var task = crmTasks.find(function(tk) {
+        return tk.id === taskId;
+      });
+      var compte = getCompteById(compteId);
       await grist.docApi.applyUserActions([["RemoveRecord", TACHES_TABLE, taskId]]);
+      logActivity("task_deleted", compteId, compte ? compte.Name : "", task ? task.Title : "");
       showToast("T\xE2che supprim\xE9e", "info");
       await loadAllData();
       openEditCompteModal(compteId, true);
@@ -1615,9 +1619,7 @@
         converted = true;
       }
       await grist.docApi.applyUserActions([["UpdateRecord", COMPTES_TABLE, draggedCompteId, record]]);
-      logActivity("status_changed", draggedCompteId, compte.Name, getStatusLabel(compte.Status) + " \u2192 " + getStatusLabel(newStatus));
       if (converted) {
-        logActivity("compte_converted_to_client", draggedCompteId, compte.Name, "");
         showToast(currentLang === "fr" ? "\u{1F91D} " + compte.Name + " est maintenant client !" : "\u{1F91D} " + compte.Name + " is now a client!", "success");
       } else {
         showToast(t("compteMoved"), "success");

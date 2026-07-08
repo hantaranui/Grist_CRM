@@ -1,6 +1,6 @@
 // CRUD sur CRM_Commentaires (fil d'historique), avec édition inline.
 
-import { isOwner, currentUserEmail } from '../state.js';
+import { isOwner, currentUserEmail, crmComments } from '../state.js';
 import { COMMENTAIRES_TABLE } from '../config/tables.js';
 import { loadAllData, logActivity } from '../data/load.js';
 import { getCompteById } from '../data/relations.js';
@@ -35,7 +35,10 @@ export async function deleteCrmComment(commentId, compteId) {
   var confirmed = await showConfirmModal('Supprimer cette note ?', 'Supprimer la note');
   if (!confirmed) return;
   try {
+    var comment = crmComments.find(function(c) { return c.id === commentId; });
+    var compte = getCompteById(compteId);
     await grist.docApi.applyUserActions([['RemoveRecord', COMMENTAIRES_TABLE, commentId]]);
+    logActivity('comment_deleted', compteId, compte ? compte.Name : '', comment ? comment.Content.substring(0, 80) : '');
     showToast('Note supprimée', 'info');
     await loadAllData();
     openEditCompteModal(compteId, true);
@@ -98,6 +101,8 @@ export async function saveCrmComment(commentId, compteId) {
   try {
     var record = { Contenu: newText };
     await grist.docApi.applyUserActions([['UpdateRecord', COMMENTAIRES_TABLE, commentId, record]]);
+    var compte = getCompteById(compteId);
+    logActivity('comment_edited', compteId, compte ? compte.Name : '', newText.substring(0, 80));
     showToast('Note mise à jour', 'success');
     await loadAllData();
     openEditCompteModal(compteId, true);

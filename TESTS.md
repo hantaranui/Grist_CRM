@@ -9,8 +9,8 @@ l'historique des bugs corrigés avec leur scénario de non-régression associé.
 npm test
 ```
 
-34 tests existants (fonctions utilitaires pures) + 15 tests d'intégration ajoutés (voir
-ci-dessous), soit 49 tests au total, répartis sur 9 fichiers.
+34 tests sur les fonctions utilitaires pures + tests d'intégration ajoutés au fil des
+corrections (voir ci-dessous), soit 62 tests au total, répartis sur 10 fichiers.
 
 ## Deux niveaux de test
 
@@ -124,6 +124,43 @@ fichier.
 - **Limite connue non testée** : le format généré n'échappe pas les valeurs commençant par
   `=`, `+`, `-` ou `@` (risque d'injection CSV/formule à l'ouverture dans Excel) — signalé
   dans la revue de code du 2026-07-07, pas encore corrigé.
+
+### Fiche fantôme à la création d'un compte
+
+- **Contexte** : cliquer sur "+ Client"/"+ Prospect" créait immédiatement une fiche vide
+  dans Grist. Fermer avec la croix ou "Annuler" ne la supprimait pas — une fiche vide
+  restait en base à chaque essai/annulation.
+- **Cause racine** : `createCompte()` (`src/crud/comptes.js`) faisait un `AddRecord` dès le
+  clic sur le bouton, avant même que l'utilisateur ait rempli le formulaire.
+- **Correction** : `createCompte()` n'écrit plus rien — il ouvre le formulaire via la
+  nouvelle fonction `openNewCompteModal()` (`src/modal/compte-modal.js`). C'est
+  `saveCompteFromModal()` qui fait l'`AddRecord`, uniquement au clic sur "Enregistrer"
+  (détecté via `compteId == null`), en unifiant création et modification dans la même
+  fonction.
+- **Scénario de test** : `src/crud/comptes.test.js` — vérifie qu'ouvrir le formulaire
+  n'écrit rien, que fermer ensuite ne laisse aucune fiche, qu'Enregistrer crée bien la
+  fiche avec les valeurs saisies puis ferme la modale, que le nom reste obligatoire, et que
+  la modification d'une fiche existante fonctionne toujours (une seule ligne mise à jour,
+  pas de doublon).
+- **Résultat** : ✅ 9 tests passent.
+
+### Journal d'activité limité aux notes et tâches
+
+- **Contexte** : demande produit — `CRM_JournalActivite` ne doit contenir que l'historique
+  des commentaires et des tâches, pas les autres actions (création/modification/suppression
+  de compte, déplacement Kanban, conversion en client, suppression RGPD d'un contact).
+- **Correction** : retrait des appels `logActivity()` dans `src/crud/comptes.js`,
+  `src/crud/contacts.js` et `src/views/kanban.js`. Ajout des appels manquants pour les
+  actions sur les tâches (`task_added`, `task_completed`/`task_reopened`, `task_deleted`
+  dans `src/crud/tasks.js`) et sur les notes (`comment_edited`, `comment_deleted` dans
+  `src/crud/comments.js` — seul `comment_added` était déjà journalisé). Le retrait du log
+  `relance_handled` (marquer une relance comme traitée) est volontaire : cette action ne
+  touche pas la table `CRM_Taches`, ce n'est pas une "tâche" au sens strict de la demande.
+- **Scénario de test** : `src/data/journal.test.js` — vérifie qu'aucune ligne n'est créée
+  pour la création/modification/suppression d'un compte ni pour la suppression RGPD d'un
+  contact, et qu'une ligne est bien créée pour l'ajout d'une note, l'ajout d'une tâche, et
+  le fait de cocher une tâche comme faite.
+- **Résultat** : ✅ 7 tests passent.
 
 ---
 

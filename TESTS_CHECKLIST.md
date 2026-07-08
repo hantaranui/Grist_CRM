@@ -133,6 +133,7 @@ Cochez les cases au fur et à mesure de vos tests, et signalez-moi les bugs trou
 - [ ] Modifier une note existante (crayon) fonctionne
 - [ ] Annuler l'édition d'une note fonctionne
 - [ ] Suppression d'une note (Owner) fonctionne
+- [ ] Ajout/modification/suppression d'une note crée bien une ligne dans `CRM_JournalActivite` (`comment_added`/`comment_edited`/`comment_deleted`)
 
 ### Onglet Tâches
 - [ ] Le bandeau "Relance à traiter" / "Sans suite" s'affiche correctement selon le statut du compte
@@ -141,6 +142,12 @@ Cochez les cases au fur et à mesure de vos tests, et signalez-moi les bugs trou
 - [ ] Cocher une tâche comme faite fonctionne
 - [ ] Ajout d'une tâche avec échéance et assigné fonctionne
 - [ ] Suppression d'une tâche (Owner) fonctionne
+- [ ] Ajout/coche/décoche/suppression d'une tâche crée bien une ligne dans `CRM_JournalActivite` (`task_added`/`task_completed`/`task_reopened`/`task_deleted`)
+
+### Journal d'activité (CRM_JournalActivite)
+- [ ] Seules les actions sur les notes et les tâches y apparaissent
+- [ ] Créer, modifier, déplacer (Kanban) ou supprimer un compte **ne crée aucune ligne**
+- [ ] La suppression RGPD d'un contact **ne crée aucune ligne**
 
 ## 7. Import / Export
 
@@ -205,4 +212,5 @@ Cochez les cases au fur et à mesure de vos tests, et signalez-moi les bugs trou
 | # | Onglet / fonctionnalité | Description | Gravité (bloquant/majeur/mineur) | Statut |
 |---|---|---|---|---|
 | 1 | Pipeline (Kanban) — Création | Cliquer sur "+ Client"/"+ Prospect" créait immédiatement une fiche vide dans Grist. Fermer avec la croix (✕) ou "Annuler" ne la supprimait pas : la fiche fantôme restait en base. | Majeur | ✅ Corrigé |
+| 2 | Journal d'activité (CRM_JournalActivite) | Toutes les actions (création/modification/suppression de compte, déplacement Kanban, conversion en client, suppression RGPD contact) étaient journalisées, alors que seules les notes et les tâches doivent l'être. | Mineur (demande produit) | ✅ Corrigé |
 | | | | | |

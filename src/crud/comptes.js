@@ -2,16 +2,16 @@
 
 import { isOwner } from '../state.js';
 import { COMPTES_TABLE, CONTACTS_TABLE, CONTRATS_TABLE, COMMENTAIRES_TABLE, TACHES_TABLE } from '../config/tables.js';
-import { getColumnName, setField } from '../config/column-mapping.js';
+import { setField } from '../config/column-mapping.js';
 import { toEpoch } from '../utils/dates.js';
 import { getDepartementFromZip } from '../utils/geo.js';
 import { getVal } from '../ui/dom.js';
-import { loadAllData, logActivity } from '../data/load.js';
+import { loadAllData } from '../data/load.js';
 import {
-  getCompteById, getPrimaryContact, getContactsForCompte, getContractsForCompte,
+  getPrimaryContact, getContactsForCompte, getContractsForCompte,
   getCommentsForCompte, getTasksForCompte
 } from '../data/relations.js';
-import { showToast, t, getKanbanStatuses, getStatusLabel, openNewCompteModal, showConfirmModal, closeModal, clearEditModalDraft } from '../app.js';
+import { showToast, t, getKanbanStatuses, openNewCompteModal, showConfirmModal, closeModal, clearEditModalDraft } from '../app.js';
 
 // N'écrit rien dans Grist : ouvre juste le formulaire de saisie. La fiche n'est créée
 // qu'au clic sur "Enregistrer" (cf. saveCompteFromModal) — fermer/annuler ne laisse donc
@@ -56,7 +56,6 @@ export async function saveCompteFromModal(compteId) {
   var contactPhone = getVal('compte-contact-phone', '').trim();
 
   try {
-    var oldCompte = isNew ? null : getCompteById(compteId);
     var newId = compteId;
     if (isNew) {
       var res = await grist.docApi.applyUserActions([['AddRecord', COMPTES_TABLE, null, record]]);
@@ -82,14 +81,8 @@ export async function saveCompteFromModal(compteId) {
 
     if (isNew) {
       showToast(t('compteCreated'), 'success');
-      logActivity('compte_created', newId, name, '');
     } else {
       showToast(t('compteUpdated'), 'success');
-      var changes = [];
-      if (oldCompte && oldCompte.Status !== record[getColumnName('comptes', 'status')]) {
-        changes.push(getStatusLabel(oldCompte.Status) + ' → ' + getStatusLabel(record[getColumnName('comptes', 'status')]));
-      }
-      logActivity('compte_updated', compteId, name, changes.join(', '));
     }
     closeModal();
     clearEditModalDraft();
@@ -102,7 +95,6 @@ export async function saveCompteFromModal(compteId) {
 
 export async function deleteCompte(compteId) {
   if (!isOwner) return;
-  var compte = getCompteById(compteId);
   var confirmed = await showConfirmModal(t('confirmDelete'), 'Supprimer la fiche');
   if (!confirmed) return;
   try {
@@ -114,7 +106,6 @@ export async function deleteCompte(compteId) {
     actions.push(['RemoveRecord', COMPTES_TABLE, compteId]);
     await grist.docApi.applyUserActions(actions);
     showToast(t('compteDeleted'), 'info');
-    logActivity('compte_deleted', compteId, compte ? compte.Name : '', '');
     await loadAllData();
   } catch (e) {
     console.error('[CRM] Error deleting compte:', e);

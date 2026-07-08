@@ -6,7 +6,7 @@ import { setField } from '../config/column-mapping.js';
 import { sanitizeFilename } from '../utils/format.js';
 import { formatDate } from '../utils/dates.js';
 import { getVal } from '../ui/dom.js';
-import { loadAllData, logActivity } from '../data/load.js';
+import { loadAllData } from '../data/load.js';
 import { getContactsForCompte, getCompteById } from '../data/relations.js';
 import { showToast, openEditCompteModal, showConfirmModal } from '../app.js';
 
@@ -92,10 +92,8 @@ export async function rgpdDeleteContact(contactId, compteId) {
     'Suppression RGPD'
   );
   if (!confirmed) return;
-  var contact = contacts.find(function(c) { return c.id === contactId; });
   try {
     await grist.docApi.applyUserActions([['RemoveRecord', CONTACTS_TABLE, contactId]]);
-    logActivity('rgpd_delete_contact', compteId, contact ? contact.Name : '', 'Suppression RGPD définitive');
     showToast('Contact supprimé définitivement', 'info');
     await loadAllData();
     openEditCompteModal(compteId, true);

@@ -1,6 +1,6 @@
 // CRUD sur CRM_Taches (ajout, bascule fait/à faire, suppression, gestion de la relance).
 
-import { isOwner } from '../state.js';
+import { isOwner, crmTasks } from '../state.js';
 import { TACHES_TABLE, COMPTES_TABLE } from '../config/tables.js';
 import { setField } from '../config/column-mapping.js';
 import { toEpoch } from '../utils/dates.js';
@@ -22,6 +22,8 @@ export async function addCrmTask(compteId) {
   };
   try {
     await grist.docApi.applyUserActions([['AddRecord', TACHES_TABLE, null, record]]);
+    var compte = getCompteById(compteId);
+    logActivity('task_added', compteId, compte ? compte.Name : '', title);
     showToast('Tâche ajoutée', 'success');
     await loadAllData();
     openEditCompteModal(compteId, true);
@@ -37,8 +39,6 @@ export async function clearRelance(compteId) {
     setField(record, 'comptes', 'nextAction', '');
     setField(record, 'comptes', 'relanceDate', null);
     await grist.docApi.applyUserActions([['UpdateRecord', COMPTES_TABLE, compteId, record]]);
-    var compte = getCompteById(compteId);
-    logActivity('relance_handled', compteId, compte ? compte.Name : '', '');
     showToast('Relance marquée comme traitée', 'success');
     await loadAllData();
     openEditCompteModal(compteId, true);
@@ -51,6 +51,9 @@ export async function clearRelance(compteId) {
 export async function toggleCrmTask(taskId, compteId, done) {
   try {
     await grist.docApi.applyUserActions([['UpdateRecord', TACHES_TABLE, taskId, { Statut: done ? 'fait' : 'a_faire' }]]);
+    var task = crmTasks.find(function(tk) { return tk.id === taskId; });
+    var compte = getCompteById(compteId);
+    logActivity(done ? 'task_completed' : 'task_reopened', compteId, compte ? compte.Name : '', task ? task.Title : '');
     await loadAllData();
     openEditCompteModal(compteId, true);
   } catch (e) {
@@ -63,7 +66,10 @@ export async function deleteCrmTask(taskId, compteId) {
   var confirmed = await showConfirmModal('Supprimer cette tâche ?', 'Supprimer la tâche');
   if (!confirmed) return;
   try {
+    var task = crmTasks.find(function(tk) { return tk.id === taskId; });
+    var compte = getCompteById(compteId);
     await grist.docApi.applyUserActions([['RemoveRecord', TACHES_TABLE, taskId]]);
+    logActivity('task_deleted', compteId, compte ? compte.Name : '', task ? task.Title : '');
     showToast('Tâche supprimée', 'info');
     await loadAllData();
     openEditCompteModal(compteId, true);

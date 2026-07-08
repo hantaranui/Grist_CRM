@@ -8,11 +8,11 @@ import { sanitize, formatAmount } from '../utils/format.js';
 import { daysFromNow, formatDate } from '../utils/dates.js';
 import { getFilteredComptes, isRelanceOverdue, isRelanceUpcoming } from '../data/filtering.js';
 import { getCompteById, getPrimaryContact } from '../data/relations.js';
-import { loadAllData, logActivity } from '../data/load.js';
+import { loadAllData } from '../data/load.js';
 import { setCurrentFilterType, setKanbanSearchState, setKanbanShowAllState } from '../state.js';
 import {
   showToast, t, currentLang, getKanbanStatuses, getKanbanHideClientDays,
-  getStatusLabel, getAccountTypeLabel, getNextActionLabel, refreshAllViews
+  getAccountTypeLabel, getNextActionLabel, refreshAllViews
 } from '../app.js';
 
 export function renderKanbanView() {
@@ -109,9 +109,7 @@ export async function onKanbanDrop(e) {
     }
 
     await grist.docApi.applyUserActions([['UpdateRecord', COMPTES_TABLE, draggedCompteId, record]]);
-    logActivity('status_changed', draggedCompteId, compte.Name, getStatusLabel(compte.Status) + ' → ' + getStatusLabel(newStatus));
     if (converted) {
-      logActivity('compte_converted_to_client', draggedCompteId, compte.Name, '');
       showToast(currentLang === 'fr' ? '🤝 ' + compte.Name + ' est maintenant client !' : '🤝 ' + compte.Name + ' is now a client!', 'success');
     } else {
       showToast(t('compteMoved'), 'success');

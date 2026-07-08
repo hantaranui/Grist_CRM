@@ -10,7 +10,7 @@ npm test
 ```
 
 34 tests sur les fonctions utilitaires pures + tests d'intégration ajoutés au fil des
-corrections (voir ci-dessous), soit 62 tests au total, répartis sur 10 fichiers.
+corrections (voir ci-dessous), soit 70 tests au total, répartis sur 12 fichiers.
 
 ## Deux niveaux de test
 
@@ -161,6 +161,36 @@ fichier.
   contact, et qu'une ligne est bien créée pour l'ajout d'une note, l'ajout d'une tâche, et
   le fait de cocher une tâche comme faite.
 - **Résultat** : ✅ 7 tests passent.
+
+### Gestion automatique du statut Client/Prospect dans le Kanban
+
+- **Contexte** : demande produit — le statut Client/Prospect d'une fiche doit suivre
+  automatiquement sa position dans le pipeline Kanban, dans les deux sens (pas seulement à
+  la conversion prospect → client). L'ancien réglage "masquer du Kanban les clients
+  convertis depuis plus de X jours" (Paramètres) ne correspondait plus au besoin et a été
+  retiré.
+- **Correction** :
+  - Glisser un client depuis l'étape "Contrat signé" (`marksAsClient`) vers une étape
+    antérieure du pipeline le fait **redevenir prospect** (type remis à `prospect`,
+    `Client_Depuis` effacé) — symétrique de la conversion prospect → client déjà existante.
+  - Retrait du réglage "masquer les clients depuis N jours" (`src/settings/settings-domain.js`,
+    `src/app.js`) ; nettoyage de l'ancienne clé `kanban_hide_client_days` dans
+    `CRM_Parametres` pour les documents existants (`src/data/schema.js`).
+  - Remplacé par une limite d'affichage : la colonne `marksAsClient` n'affiche par défaut
+    que les **15 clients les plus récents** (triés par `Client_Depuis`/`Created_At`
+    décroissant) ; la case "Afficher tous les clients" lève la limite (`src/views/kanban.js`).
+  - Le bouton "+ Client" présélectionne désormais l'étape `marksAsClient` (au lieu de la
+    première étape du pipeline, réservée aux prospects) (`src/modal/compte-modal.js`).
+  - Un client créé directement (pas via conversion d'un prospect) a désormais `Client_Depuis`
+    renseigné dès sa création (`src/crud/comptes.js`).
+- **Scénario de test** :
+  - `src/views/kanban.test.js` — conversion prospect → client, retour client → prospect,
+    déplacement neutre (sans changement de type), tri et limite à 15 clients récents,
+    affichage complet avec "Afficher tous les clients".
+  - `src/modal/compte-modal.test.js` — étape présélectionnée selon le type (client vs
+    prospect) à l'ouverture du formulaire de création.
+  - `src/crud/comptes.test.js` — `Client_Depuis` renseigné à la création directe d'un client.
+- **Résultat** : ✅ 8 tests passent (5 + 2 + 1).
 
 ---
 

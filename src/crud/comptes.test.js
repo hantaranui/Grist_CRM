@@ -75,6 +75,23 @@ describe('saveCompteFromModal(null) — création réelle au clic sur Enregistre
   });
 });
 
+describe('saveCompteFromModal(null) — un client créé directement est "client depuis" sa création', () => {
+  beforeEach(() => {
+    globalThis.grist = createMockGrist({
+      CRM_Comptes: { columns: ['Nom', 'Type', 'Statut', 'Priorite', 'Cree_Le', 'Client_Depuis'], rows: [] }
+    });
+    openNewCompteModal('client');
+  });
+
+  it('renseigne Client_Depuis à la création', async () => {
+    document.getElementById('compte-name').value = 'Client Direct SARL';
+    await saveCompteFromModal(null);
+    var rows = Array.from(globalThis.grist._tables.CRM_Comptes.rows.values());
+    expect(rows[0].Type).toBe('client');
+    expect(typeof rows[0].Client_Depuis).toBe('number');
+  });
+});
+
 describe('saveCompteFromModal(id) — mise à jour d’une fiche existante', () => {
   beforeEach(async () => {
     globalThis.grist = createMockGrist({

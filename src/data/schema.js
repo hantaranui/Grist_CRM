@@ -300,10 +300,12 @@ export async function ensureTables() {
       console.error('[CRM] Nettoyage colonnes email ignoré :', e.message);
     }
 
+    // Nettoyage des réglages obsolètes (fonctionnalités email/webhook et masquage Kanban
+    // par délai, toutes deux retirées) sur les documents créés avant leur suppression.
     try {
       var paramsDataCleanup = await grist.docApi.fetchTable(PARAMETRES_TABLE);
       if (paramsDataCleanup && paramsDataCleanup.id) {
-        var obsoleteSettingKeys = ['webhook_url', 'email_templates'];
+        var obsoleteSettingKeys = ['webhook_url', 'email_templates', 'kanban_hide_client_days'];
         var removeSettingActions = [];
         for (var ps = 0; ps < paramsDataCleanup.id.length; ps++) {
           if (obsoleteSettingKeys.indexOf(paramsDataCleanup.Cle[ps]) !== -1) {
@@ -313,7 +315,7 @@ export async function ensureTables() {
         if (removeSettingActions.length) await grist.docApi.applyUserActions(removeSettingActions);
       }
     } catch (e) {
-      console.error('[CRM] Nettoyage réglages email ignoré :', e.message);
+      console.error('[CRM] Nettoyage réglages obsolètes ignoré :', e.message);
     }
 
     try {

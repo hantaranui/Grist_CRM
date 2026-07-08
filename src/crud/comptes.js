@@ -49,7 +49,11 @@ export async function saveCompteFromModal(compteId) {
   record.Adresse_Lat = addressLat ? parseFloat(addressLat) : null;
   record.Adresse_Lng = addressLng ? parseFloat(addressLng) : null;
   record.Departement = getDepartementFromZip(getVal('compte-address-zip', '')) || '';
-  if (isNew) setField(record, 'comptes', 'createdAt', Math.floor(Date.now() / 1000));
+  if (isNew) {
+    setField(record, 'comptes', 'createdAt', Math.floor(Date.now() / 1000));
+    // Un client créé directement (pas via conversion d'un prospect) est "client depuis" sa création.
+    if (getVal('compte-type', 'prospect') === 'client') record.Client_Depuis = Math.floor(Date.now() / 1000);
+  }
 
   var contactName = getVal('compte-contact-name', '').trim();
   var contactEmail = getVal('compte-contact-email', '').trim();

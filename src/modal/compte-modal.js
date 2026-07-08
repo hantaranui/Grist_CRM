@@ -77,9 +77,15 @@ export function openNewCompteModal(initialType) {
   editModalActiveTab = 'info';
   editModalDraft = null;
 
+  var type = initialType || 'prospect';
+  var statuses = getKanbanStatuses();
+  // Un client créé directement démarre à l'étape "Contrat signé" (marksAsClient),
+  // pas à la première étape du pipeline (réservée aux prospects).
+  var defaultStage = type === 'client' ? (statuses.find(function(s) { return s.marksAsClient; }) || statuses[0]) : statuses[0];
+
   var draftCompte = {
     id: null,
-    Name: '', Type: initialType || 'prospect', Status: getKanbanStatuses()[0].key, Priority: 'medium',
+    Name: '', Type: type, Status: defaultStage.key, Priority: 'medium',
     Responsible: 0, Amount: 0, Next_Action: '', Next_Action_Date: null, Relance_Date: null,
     Category: '', Tag: '', Description: '', Website: '',
     Address_Street: '', Address_Zip: '', Address_City: '', Address_Lat: null, Address_Lng: null,

@@ -617,7 +617,7 @@
       try {
         var paramsDataCleanup = await grist.docApi.fetchTable(PARAMETRES_TABLE);
         if (paramsDataCleanup && paramsDataCleanup.id) {
-          var obsoleteSettingKeys = ["webhook_url", "email_templates"];
+          var obsoleteSettingKeys = ["webhook_url", "email_templates", "kanban_hide_client_days"];
           var removeSettingActions = [];
           for (var ps = 0; ps < paramsDataCleanup.id.length; ps++) {
             if (obsoleteSettingKeys.indexOf(paramsDataCleanup.Cle[ps]) !== -1) {
@@ -627,7 +627,7 @@
           if (removeSettingActions.length) await grist.docApi.applyUserActions(removeSettingActions);
         }
       } catch (e) {
-        console.error("[CRM] Nettoyage r\xE9glages email ignor\xE9 :", e.message);
+        console.error("[CRM] Nettoyage r\xE9glages obsol\xE8tes ignor\xE9 :", e.message);
       }
       try {
         var compteColsClient = Object.keys(await grist.docApi.fetchTable(COMPTES_TABLE));
@@ -1050,7 +1050,10 @@
     record.Adresse_Lat = addressLat ? parseFloat(addressLat) : null;
     record.Adresse_Lng = addressLng ? parseFloat(addressLng) : null;
     record.Departement = getDepartementFromZip(getVal("compte-address-zip", "")) || "";
-    if (isNew) setField(record, "comptes", "createdAt", Math.floor(Date.now() / 1e3));
+    if (isNew) {
+      setField(record, "comptes", "createdAt", Math.floor(Date.now() / 1e3));
+      if (getVal("compte-type", "prospect") === "client") record.Client_Depuis = Math.floor(Date.now() / 1e3);
+    }
     var contactName = getVal("compte-contact-name", "").trim();
     var contactEmail = getVal("compte-contact-email", "").trim();
     var contactPhone = getVal("compte-contact-phone", "").trim();
@@ -1531,23 +1534,24 @@
   }
 
   // src/views/kanban.js
+  var MAX_RECENT_CLIENTS = 15;
   function renderKanbanView() {
     var board = document.getElementById("kanban-board");
     if (!board) return;
     var statuses = getKanbanStatuses();
     var filtered = getFilteredComptes();
-    var hideClientDays = getKanbanHideClientDays();
     var html = "";
     for (var s = 0; s < statuses.length; s++) {
       var col = statuses[s];
       var colComptes = filtered.filter(function(c) {
-        if (c.Status !== col.key) return false;
-        if (col.marksAsClient && !kanbanShowAll) {
-          var since = c.Client_Depuis || c.Created_At;
-          if (since && daysFromNow(since) < -hideClientDays) return false;
-        }
-        return true;
+        return c.Status === col.key;
       });
+      if (col.marksAsClient) {
+        colComptes = colComptes.slice().sort(function(a, b) {
+          return (b.Client_Depuis || b.Created_At || 0) - (a.Client_Depuis || a.Created_At || 0);
+        });
+        if (!kanbanShowAll) colComptes = colComptes.slice(0, MAX_RECENT_CLIENTS);
+      }
       html += '<div class="kanban-column">';
       html += '<div class="kanban-col-header" style="--kanban-col-color:' + col.color + "; border-bottom-color:" + col.color + ';">';
       html += '<div class="kanban-col-header-left"><span>' + sanitize(col.label) + '</span></div><span class="kanban-count">' + colComptes.length + "</span>";
@@ -1613,14 +1617,21 @@
         return s.key === newStatus;
       });
       var converted = false;
+      var reverted = false;
       if (newStage && newStage.marksAsClient && compte.Type === "prospect") {
         setField(record, "comptes", "type", "client");
         record.Client_Depuis = Math.floor(Date.now() / 1e3);
         converted = true;
+      } else if (newStage && !newStage.marksAsClient && compte.Type === "client") {
+        setField(record, "comptes", "type", "prospect");
+        record.Client_Depuis = null;
+        reverted = true;
       }
       await grist.docApi.applyUserActions([["UpdateRecord", COMPTES_TABLE, draggedCompteId, record]]);
       if (converted) {
         showToast(currentLang === "fr" ? "\u{1F91D} " + compte.Name + " est maintenant client !" : "\u{1F91D} " + compte.Name + " is now a client!", "success");
+      } else if (reverted) {
+        showToast(currentLang === "fr" ? compte.Name + " redevient prospect." : compte.Name + " is a prospect again.", "info");
       } else {
         showToast(t("compteMoved"), "success");
       }
@@ -2428,11 +2439,16 @@
     isNewCompteDraft = true;
     editModalActiveTab = "info";
     editModalDraft = null;
+    var type = initialType || "prospect";
+    var statuses = getKanbanStatuses();
+    var defaultStage = type === "client" ? statuses.find(function(s) {
+      return s.marksAsClient;
+    }) || statuses[0] : statuses[0];
     var draftCompte = {
       id: null,
       Name: "",
-      Type: initialType || "prospect",
-      Status: getKanbanStatuses()[0].key,
+      Type: type,
+      Status: defaultStage.key,
       Priority: "medium",
       Responsible: 0,
       Amount: 0,
@@ -3470,21 +3486,6 @@
     showToast(currentLang === "fr" ? "Pipeline mis \xE0 jour" : "Pipeline updated", "success");
     refreshAllViews();
   }
-  function getKanbanHideClientDays() {
-    var v = _settingsCache.kanban_hide_client_days && _settingsCache.kanban_hide_client_days.value;
-    var n = parseInt(v, 10);
-    return isNaN(n) ? 7 : n;
-  }
-  async function saveKanbanHideClientDays(days) {
-    await saveSetting("kanban_hide_client_days", String(days));
-  }
-  async function commitKanbanHideClientDays() {
-    var days = parseInt(getVal("kanban-hide-client-days-input", "7"), 10);
-    if (isNaN(days) || days < 0) days = 7;
-    await saveKanbanHideClientDays(days);
-    showToast(currentLang === "fr" ? "D\xE9lai enregistr\xE9" : "Delay saved", "success");
-    renderKanbanView();
-  }
   var defaultEquipeRoles = ["Commercial", "Manager", "Support", "Direction"];
   var customEquipeRoles = null;
   function getEquipeRoles() {
@@ -3608,11 +3609,6 @@
     html += '<div id="kanban-status-list">' + renderKanbanStatusList() + "</div>";
     html += '<button class="btn btn-secondary" onclick="addKanbanStatusDraft()">+ ' + (currentLang === "fr" ? "Ajouter une \xE9tape" : "Add a stage") + "</button>";
     html += '<button class="btn btn-primary" style="margin-left:8px;" onclick="commitKanbanStatuses()">' + t("save") + "</button>";
-    html += '<div class="add-form" style="margin-top:14px;padding-top:12px;border-top:2px solid var(--color-bg-soft);">';
-    html += '<label class="form-field" style="flex:1;"><span>' + (currentLang === "fr" ? "Masquer du Kanban les clients convertis depuis plus de (jours)" : "Hide converted clients from Kanban after (days)") + "</span>";
-    html += '<input id="kanban-hide-client-days-input" type="number" min="0" value="' + getKanbanHideClientDays() + '" style="width:100px;"></label>';
-    html += '<button class="btn btn-primary" onclick="commitKanbanHideClientDays()">' + t("save") + "</button>";
-    html += "</div>";
     html += "</div>";
     if (!draftAccountTypes) draftAccountTypes = JSON.parse(JSON.stringify(getAccountTypes()));
     html += '<div class="settings-section">';
@@ -4024,7 +4020,6 @@
     closeAllPopups,
     closeModal,
     commitAccountTypes,
-    commitKanbanHideClientDays,
     commitKanbanStatuses,
     commitNextActions,
     createCompte,

@@ -19,27 +19,29 @@ Cochez les cases au fur et à mesure de vos tests, et signalez-moi les bugs trou
 ### Affichage
 - [ ] Les colonnes du pipeline s'affichent dans le bon ordre, avec les bonnes couleurs
 - [ ] Chaque carte affiche : nom, badge type, priorité (couleur du point), contact principal, montant, prochaine action, date de relance
-- [ ] Le compteur de cartes par colonne est correct
+- [ ] Le compteur de cartes par colonne est correct (reflète le nombre réellement affiché, pas le total si limité à 15)
 - [ ] Les cartes en retard de relance sont mises en évidence (couleur/style "relance-late")
-- [ ] Les cartes clients convertis depuis longtemps sont masquées par défaut (selon le délai configuré dans Paramètres)
-- [ ] La case "Afficher tous les clients" fait réapparaître les clients masqués
+- [ ] La colonne "Contrat signé" n'affiche par défaut que les **15 clients les plus récents** (les plus récemment convertis/créés en haut)
+- [ ] La case "Afficher tous les clients" fait apparaître **tous** les clients dans la colonne "Contrat signé" (plus seulement les 15 derniers)
 
 ### Filtres / recherche
 - [ ] Le filtre par type (Tous / Client / Prospect / Ancien) fonctionne
 - [ ] La recherche texte (si présente sur cet onglet) filtre correctement
 
-### Drag & drop
+### Drag & drop — gestion automatique du statut Client/Prospect
 - [ ] Glisser une carte d'une colonne à une autre met à jour son statut
-- [ ] Glisser un prospect vers une étape marquée "🤝 convertit en client" le transforme bien en client (badge type + Client_Depuis renseigné)
+- [ ] Glisser un prospect vers l'étape "Contrat signé" (🤝) le transforme bien en client (badge type + Client_Depuis renseigné), et la carte apparaît en haut de la colonne "Contrat signé"
+- [ ] Glisser un client depuis "Contrat signé" vers une étape antérieure du pipeline (ex. Négociation) le fait **redevenir prospect** (badge type + Client_Depuis effacé)
 - [ ] Glisser vers une étape "🚫 sans suite" arrête bien les relances (vérifier onglet Tâches de la fiche)
-- [ ] Un toast de confirmation s'affiche après le déplacement
+- [ ] Un toast de confirmation s'affiche après le déplacement (y compris pour le retour en arrière client → prospect)
 - [ ] Le déplacement échoue proprement (message d'erreur) si la connexion Grist est coupée
 
 ### Création
-- [ ] Bouton "+ Client" ouvre le formulaire de saisie (type Client pré-sélectionné) — **aucune fiche n'est créée dans Grist à ce stade**
-- [ ] Bouton "+ Prospect" ouvre le formulaire de saisie (type Prospect pré-sélectionné) — **aucune fiche n'est créée dans Grist à ce stade**
+- [ ] Bouton "+ Client" ouvre le formulaire de saisie avec le type Client **et le statut "Contrat signé" déjà présélectionnés** — **aucune fiche n'est créée dans Grist à ce stade**
+- [ ] Bouton "+ Prospect" ouvre le formulaire de saisie (type Prospect, première étape du pipeline présélectionnée) — **aucune fiche n'est créée dans Grist à ce stade**
 - [ ] Cliquer sur la croix (✕) ou sur "Annuler" après avoir ouvert "+ Client"/"+ Prospect" ferme le formulaire **sans laisser de fiche vide** dans Grist (vérifier dans la grille Grist elle-même)
 - [ ] Cliquer sur "Enregistrer" après avoir rempli le nom crée bien la fiche dans Grist avec les valeurs saisies, puis ferme la modale
+- [ ] Créer un client directement (bouton "+ Client") renseigne bien `Client_Depuis` à la création
 - [ ] Cliquer sur "Enregistrer" sans nom refuse la création (message d'erreur, aucune fiche créée)
 - [ ] Le bouton "Enregistrer" fonctionne toujours normalement en **modification** d'une fiche existante (pas de régression sur la mise à jour)
 

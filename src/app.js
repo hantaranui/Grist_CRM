@@ -62,7 +62,7 @@ import {
   addAccountTypeDraft, removeAccountTypeDraft, commitAccountTypes, refreshTypeSelects,
   getNextActions, getNextActionLabel, getNextActionReminderDays,
   updateNextActionDraftLabel, updateNextActionDraftDays, addNextActionDraft, removeNextActionDraft, commitNextActions,
-  getKanbanStatuses, getStatusLabel, getStatusColor, getKanbanHideClientDays, commitKanbanHideClientDays,
+  getKanbanStatuses, getStatusLabel, getStatusColor,
   onStatusDragStart, onStatusDragOver, onStatusDragEnd, onStatusDrop,
   updateKanbanStatusDraft, updateKanbanStatusFlag, addKanbanStatusDraft, removeKanbanStatusDraft, commitKanbanStatuses,
   getEquipeRoles, addEquipeRole,
@@ -71,7 +71,7 @@ import {
 } from './settings/settings-domain.js';
 export {
   getAccountTypes, getAccountTypeLabel, getNextActions, getNextActionLabel, getNextActionReminderDays,
-  getKanbanStatuses, getStatusLabel, getStatusColor, getKanbanHideClientDays,
+  getKanbanStatuses, getStatusLabel, getStatusColor,
   getEquipeRoles, addEquipeRole, renderSettingsView
 };
 export {
@@ -394,7 +394,7 @@ if (!isInsideGrist()) {
 Object.assign(window, {
   addAccountTypeDraft, addContact, addContract, addCrmComment, addCrmTask, addCustomField,
   addEquipeMember, addKanbanStatusDraft, addNextActionDraft, cancelCrmCommentEdit, clearRelance,
-  closeAllPopups, closeModal, commitAccountTypes, commitKanbanHideClientDays,
+  closeAllPopups, closeModal, commitAccountTypes,
   commitKanbanStatuses, commitNextActions, createCompte,
   deleteCompte, deleteContact, deleteContract, deleteCrmComment, deleteCrmTask, deleteEquipeMember,
   downloadContractFile, editCrmComment, exportComptesToCsv,

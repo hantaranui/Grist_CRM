@@ -17,7 +17,6 @@ import {
 import { columnMapping, getColumnName } from '../config/column-mapping.js';
 import { syncChoiceColumnOptions } from '../data/schema.js';
 import { buildEquipeRoleOptions } from '../crud/equipe.js';
-import { renderKanbanView } from '../views/kanban.js';
 import { showToast, t, currentLang, refreshAllViews } from '../app.js';
 
 // --- ACCOUNT TYPES (personnalisables — client / prospect / ancien + custom) ---
@@ -384,22 +383,6 @@ export async function commitKanbanStatuses() {
   refreshAllViews();
 }
 
-export function getKanbanHideClientDays() {
-  var v = _settingsCache.kanban_hide_client_days && _settingsCache.kanban_hide_client_days.value;
-  var n = parseInt(v, 10);
-  return isNaN(n) ? 7 : n;
-}
-async function saveKanbanHideClientDays(days) {
-  await saveSetting('kanban_hide_client_days', String(days));
-}
-export async function commitKanbanHideClientDays() {
-  var days = parseInt(getVal('kanban-hide-client-days-input', '7'), 10);
-  if (isNaN(days) || days < 0) days = 7;
-  await saveKanbanHideClientDays(days);
-  showToast(currentLang === 'fr' ? 'Délai enregistré' : 'Delay saved', 'success');
-  renderKanbanView();
-}
-
 // --- EQUIPE ROLES (single-select avec création de rôles à la volée) ---
 
 var defaultEquipeRoles = ['Commercial', 'Manager', 'Support', 'Direction'];
@@ -513,13 +496,6 @@ export function renderSettingsView() {
   html += '<div id="kanban-status-list">' + renderKanbanStatusList() + '</div>';
   html += '<button class="btn btn-secondary" onclick="addKanbanStatusDraft()">+ ' + (currentLang === 'fr' ? 'Ajouter une étape' : 'Add a stage') + '</button>';
   html += '<button class="btn btn-primary" style="margin-left:8px;" onclick="commitKanbanStatuses()">' + t('save') + '</button>';
-  html += '<div class="add-form" style="margin-top:14px;padding-top:12px;border-top:2px solid var(--color-bg-soft);">';
-  html += '<label class="form-field" style="flex:1;"><span>' + (currentLang === 'fr'
-    ? 'Masquer du Kanban les clients convertis depuis plus de (jours)'
-    : 'Hide converted clients from Kanban after (days)') + '</span>';
-  html += '<input id="kanban-hide-client-days-input" type="number" min="0" value="' + getKanbanHideClientDays() + '" style="width:100px;"></label>';
-  html += '<button class="btn btn-primary" onclick="commitKanbanHideClientDays()">' + t('save') + '</button>';
-  html += '</div>';
   html += '</div>';
 
   // Bloc 2 — Types de comptes

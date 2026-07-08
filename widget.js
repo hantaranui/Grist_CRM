@@ -278,6 +278,12 @@
   var DEFAULT_CONTACTS_TABLE = "CRM_Contacts";
   var DEFAULT_CONTRATS_TABLE = "CRM_Contrats";
   var DEFAULT_EQUIPE_TABLE = "CRM_Equipe";
+  function applyTableMapping(names) {
+    if (names.comptes) COMPTES_TABLE = names.comptes;
+    if (names.contacts) CONTACTS_TABLE = names.contacts;
+    if (names.contrats) CONTRATS_TABLE = names.contrats;
+    if (names.equipe) EQUIPE_TABLE = names.equipe;
+  }
 
   // src/config/column-mapping.js
   var columnMapping = {
@@ -332,23 +338,30 @@
           return c.toUpperCase();
         });
       };
+      var tableNames = {};
       for (var i = 0; i < configData.Cle_Config.length; i++) {
         var key = configData.Cle_Config[i];
         var columnName = configData.Nom_Colonne[i];
+        var tableName = configData.Nom_Table ? configData.Nom_Table[i] : "";
         if (key.indexOf("compte_") === 0) {
           var field = toCamel(key.slice(7));
           if (columnMapping.comptes[field] !== void 0) columnMapping.comptes[field] = columnName;
+          if (tableName) tableNames.comptes = tableName;
         } else if (key.indexOf("contact_") === 0) {
           var field2 = toCamel(key.slice(8));
           if (columnMapping.contacts[field2] !== void 0) columnMapping.contacts[field2] = columnName;
+          if (tableName) tableNames.contacts = tableName;
         } else if (key.indexOf("contract_") === 0) {
           var field3 = toCamel(key.slice(9));
           if (columnMapping.contrats[field3] !== void 0) columnMapping.contrats[field3] = columnName;
+          if (tableName) tableNames.contrats = tableName;
         } else if (key.indexOf("equipe_") === 0) {
           var field4 = toCamel(key.slice(7));
           if (columnMapping.equipe[field4] !== void 0) columnMapping.equipe[field4] = columnName;
+          if (tableName) tableNames.equipe = tableName;
         }
       }
+      applyTableMapping(tableNames);
     } catch (e) {
       console.log("[CRM] CRM_Configuration not available yet");
     }
@@ -920,7 +933,10 @@
       } catch (e) {
         console.error("[CRM] Migration Prochaine_Action (Choix) ignor\xE9e :", e.message);
       }
-      showToast(t("tablesCreated"), "success");
+      var finalTables = await grist.docApi.listTables();
+      if (finalTables.length > existingTables.length) {
+        showToast(t("tablesCreated"), "success");
+      }
     } catch (e) {
       console.error("[CRM] Error ensuring tables:", e);
     }

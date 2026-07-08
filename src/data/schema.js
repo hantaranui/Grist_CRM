@@ -384,7 +384,12 @@ export async function ensureTables() {
       console.error('[CRM] Migration Prochaine_Action (Choix) ignorée :', e.message);
     }
 
-    showToast(t('tablesCreated'), 'success');
+    // Le toast ne doit apparaître que si des tables ont réellement été créées
+    // (sinon il s'affichait à chaque ouverture du widget, même sans rien créer).
+    var finalTables = await grist.docApi.listTables();
+    if (finalTables.length > existingTables.length) {
+      showToast(t('tablesCreated'), 'success');
+    }
   } catch (e) {
     console.error('[CRM] Error ensuring tables:', e);
   }

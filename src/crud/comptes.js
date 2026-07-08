@@ -11,34 +11,21 @@ import {
   getCompteById, getPrimaryContact, getContactsForCompte, getContractsForCompte,
   getCommentsForCompte, getTasksForCompte
 } from '../data/relations.js';
-import { showToast, t, getKanbanStatuses, getStatusLabel, openEditCompteModal, showConfirmModal, closeModal, setEditModalActiveTab, clearEditModalDraft } from '../app.js';
+import { showToast, t, getKanbanStatuses, getStatusLabel, openNewCompteModal, showConfirmModal, closeModal, clearEditModalDraft } from '../app.js';
 
-export async function createCompte(initialType) {
-  var record = {};
-  setField(record, 'comptes', 'name', '');
-  setField(record, 'comptes', 'type', initialType || 'prospect');
-  setField(record, 'comptes', 'status', getKanbanStatuses()[0].key);
-  setField(record, 'comptes', 'priority', 'medium');
-  setField(record, 'comptes', 'createdAt', Math.floor(Date.now() / 1000));
-
-  try {
-    var res = await grist.docApi.applyUserActions([['AddRecord', COMPTES_TABLE, null, record]]);
-    var newId = (res && res.retValues && res.retValues[0]) || res;
-    showToast(t('compteCreated'), 'success');
-    logActivity('compte_created', newId, '', '');
-    await loadAllData();
-    setEditModalActiveTab('info');
-    openEditCompteModal(newId, true);
-  } catch (e) {
-    console.error('[CRM] Error creating compte:', e);
-    showToast('Erreur : ' + e.message, 'error');
-  }
+// N'écrit rien dans Grist : ouvre juste le formulaire de saisie. La fiche n'est créée
+// qu'au clic sur "Enregistrer" (cf. saveCompteFromModal) — fermer/annuler ne laisse donc
+// plus de fiche vide fantôme.
+export function createCompte(initialType) {
+  openNewCompteModal(initialType || 'prospect');
 }
 
 export async function saveCompteFromModal(compteId) {
   var nameEl = document.getElementById('compte-name');
   var name = nameEl ? nameEl.value.trim() : '';
   if (!name) { showToast('Le nom est obligatoire', 'error'); return; }
+
+  var isNew = compteId == null;
 
   var record = {};
   setField(record, 'comptes', 'name', name);
@@ -62,17 +49,24 @@ export async function saveCompteFromModal(compteId) {
   record.Adresse_Lat = addressLat ? parseFloat(addressLat) : null;
   record.Adresse_Lng = addressLng ? parseFloat(addressLng) : null;
   record.Departement = getDepartementFromZip(getVal('compte-address-zip', '')) || '';
+  if (isNew) setField(record, 'comptes', 'createdAt', Math.floor(Date.now() / 1000));
 
   var contactName = getVal('compte-contact-name', '').trim();
   var contactEmail = getVal('compte-contact-email', '').trim();
   var contactPhone = getVal('compte-contact-phone', '').trim();
 
   try {
-    var oldCompte = getCompteById(compteId);
-    await grist.docApi.applyUserActions([['UpdateRecord', COMPTES_TABLE, compteId, record]]);
+    var oldCompte = isNew ? null : getCompteById(compteId);
+    var newId = compteId;
+    if (isNew) {
+      var res = await grist.docApi.applyUserActions([['AddRecord', COMPTES_TABLE, null, record]]);
+      newId = (res && res.retValues && res.retValues[0]) || res;
+    } else {
+      await grist.docApi.applyUserActions([['UpdateRecord', COMPTES_TABLE, compteId, record]]);
+    }
 
     if (contactName) {
-      var existingPrimary = getPrimaryContact(compteId);
+      var existingPrimary = isNew ? null : getPrimaryContact(compteId);
       var contactRecord = {};
       setField(contactRecord, 'contacts', 'name', contactName);
       setField(contactRecord, 'contacts', 'email', contactEmail);
@@ -81,22 +75,27 @@ export async function saveCompteFromModal(compteId) {
         await grist.docApi.applyUserActions([['UpdateRecord', CONTACTS_TABLE, existingPrimary.id, contactRecord]]);
       } else {
         setField(contactRecord, 'contacts', 'isPrimary', true);
-        contactRecord.Compte_Id = compteId;
+        contactRecord.Compte_Id = newId;
         await grist.docApi.applyUserActions([['AddRecord', CONTACTS_TABLE, null, contactRecord]]);
       }
     }
 
-    showToast(t('compteUpdated'), 'success');
-    var changes = [];
-    if (oldCompte && oldCompte.Status !== record[getColumnName('comptes', 'status')]) {
-      changes.push(getStatusLabel(oldCompte.Status) + ' → ' + getStatusLabel(record[getColumnName('comptes', 'status')]));
+    if (isNew) {
+      showToast(t('compteCreated'), 'success');
+      logActivity('compte_created', newId, name, '');
+    } else {
+      showToast(t('compteUpdated'), 'success');
+      var changes = [];
+      if (oldCompte && oldCompte.Status !== record[getColumnName('comptes', 'status')]) {
+        changes.push(getStatusLabel(oldCompte.Status) + ' → ' + getStatusLabel(record[getColumnName('comptes', 'status')]));
+      }
+      logActivity('compte_updated', compteId, name, changes.join(', '));
     }
-    logActivity('compte_updated', compteId, name, changes.join(', '));
     closeModal();
     clearEditModalDraft();
     await loadAllData();
   } catch (e) {
-    console.error('[CRM] Error updating compte:', e);
+    console.error('[CRM] Error saving compte:', e);
     showToast('Erreur : ' + e.message, 'error');
   }
 }

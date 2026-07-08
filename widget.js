@@ -1017,25 +1017,8 @@
   }
 
   // src/crud/comptes.js
-  async function createCompte(initialType) {
-    var record = {};
-    setField(record, "comptes", "name", "");
-    setField(record, "comptes", "type", initialType || "prospect");
-    setField(record, "comptes", "status", getKanbanStatuses()[0].key);
-    setField(record, "comptes", "priority", "medium");
-    setField(record, "comptes", "createdAt", Math.floor(Date.now() / 1e3));
-    try {
-      var res = await grist.docApi.applyUserActions([["AddRecord", COMPTES_TABLE, null, record]]);
-      var newId = res && res.retValues && res.retValues[0] || res;
-      showToast(t("compteCreated"), "success");
-      logActivity("compte_created", newId, "", "");
-      await loadAllData();
-      setEditModalActiveTab("info");
-      openEditCompteModal(newId, true);
-    } catch (e) {
-      console.error("[CRM] Error creating compte:", e);
-      showToast("Erreur : " + e.message, "error");
-    }
+  function createCompte(initialType) {
+    openNewCompteModal(initialType || "prospect");
   }
   async function saveCompteFromModal(compteId) {
     var nameEl = document.getElementById("compte-name");
@@ -1044,6 +1027,7 @@
       showToast("Le nom est obligatoire", "error");
       return;
     }
+    var isNew = compteId == null;
     var record = {};
     setField(record, "comptes", "name", name);
     setField(record, "comptes", "type", getVal("compte-type", "prospect"));
@@ -1066,14 +1050,21 @@
     record.Adresse_Lat = addressLat ? parseFloat(addressLat) : null;
     record.Adresse_Lng = addressLng ? parseFloat(addressLng) : null;
     record.Departement = getDepartementFromZip(getVal("compte-address-zip", "")) || "";
+    if (isNew) setField(record, "comptes", "createdAt", Math.floor(Date.now() / 1e3));
     var contactName = getVal("compte-contact-name", "").trim();
     var contactEmail = getVal("compte-contact-email", "").trim();
     var contactPhone = getVal("compte-contact-phone", "").trim();
     try {
-      var oldCompte = getCompteById(compteId);
-      await grist.docApi.applyUserActions([["UpdateRecord", COMPTES_TABLE, compteId, record]]);
+      var oldCompte = isNew ? null : getCompteById(compteId);
+      var newId = compteId;
+      if (isNew) {
+        var res = await grist.docApi.applyUserActions([["AddRecord", COMPTES_TABLE, null, record]]);
+        newId = res && res.retValues && res.retValues[0] || res;
+      } else {
+        await grist.docApi.applyUserActions([["UpdateRecord", COMPTES_TABLE, compteId, record]]);
+      }
       if (contactName) {
-        var existingPrimary = getPrimaryContact(compteId);
+        var existingPrimary = isNew ? null : getPrimaryContact(compteId);
         var contactRecord = {};
         setField(contactRecord, "contacts", "name", contactName);
         setField(contactRecord, "contacts", "email", contactEmail);
@@ -1082,21 +1073,26 @@
           await grist.docApi.applyUserActions([["UpdateRecord", CONTACTS_TABLE, existingPrimary.id, contactRecord]]);
         } else {
           setField(contactRecord, "contacts", "isPrimary", true);
-          contactRecord.Compte_Id = compteId;
+          contactRecord.Compte_Id = newId;
           await grist.docApi.applyUserActions([["AddRecord", CONTACTS_TABLE, null, contactRecord]]);
         }
       }
-      showToast(t("compteUpdated"), "success");
-      var changes = [];
-      if (oldCompte && oldCompte.Status !== record[getColumnName("comptes", "status")]) {
-        changes.push(getStatusLabel(oldCompte.Status) + " \u2192 " + getStatusLabel(record[getColumnName("comptes", "status")]));
+      if (isNew) {
+        showToast(t("compteCreated"), "success");
+        logActivity("compte_created", newId, name, "");
+      } else {
+        showToast(t("compteUpdated"), "success");
+        var changes = [];
+        if (oldCompte && oldCompte.Status !== record[getColumnName("comptes", "status")]) {
+          changes.push(getStatusLabel(oldCompte.Status) + " \u2192 " + getStatusLabel(record[getColumnName("comptes", "status")]));
+        }
+        logActivity("compte_updated", compteId, name, changes.join(", "));
       }
-      logActivity("compte_updated", compteId, name, changes.join(", "));
       closeModal();
       clearEditModalDraft();
       await loadAllData();
     } catch (e) {
-      console.error("[CRM] Error updating compte:", e);
+      console.error("[CRM] Error saving compte:", e);
       showToast("Erreur : " + e.message, "error");
     }
   }
@@ -2377,6 +2373,7 @@
     editModalActiveTab = tab;
   }
   var modalExpanded = true;
+  var isNewCompteDraft = false;
   function toggleModalExpand(compteId) {
     captureInfoDraftIfPresent();
     modalExpanded = !modalExpanded;
@@ -2416,6 +2413,7 @@
   function openEditCompteModal(compteId, keepTab) {
     var compte = getCompteById(compteId);
     if (!compte) return;
+    isNewCompteDraft = false;
     if (!keepTab) {
       editModalActiveTab = "fiche";
       editModalDraft = null;
@@ -2424,40 +2422,76 @@
     modalContainer.innerHTML = renderCompteModal(compte);
     modalContainer.classList.remove("hidden");
   }
+  function openNewCompteModal(initialType) {
+    isNewCompteDraft = true;
+    editModalActiveTab = "info";
+    editModalDraft = null;
+    var draftCompte = {
+      id: null,
+      Name: "",
+      Type: initialType || "prospect",
+      Status: getKanbanStatuses()[0].key,
+      Priority: "medium",
+      Responsible: 0,
+      Amount: 0,
+      Next_Action: "",
+      Next_Action_Date: null,
+      Relance_Date: null,
+      Category: "",
+      Tag: "",
+      Description: "",
+      Website: "",
+      Address_Street: "",
+      Address_Zip: "",
+      Address_City: "",
+      Address_Lat: null,
+      Address_Lng: null,
+      Created_At: null
+    };
+    var modalContainer = document.getElementById("modal-container");
+    modalContainer.innerHTML = renderCompteModal(draftCompte);
+    modalContainer.classList.remove("hidden");
+  }
   function renderCompteModal(compte) {
+    var isNew = compte.id == null;
     var html = '<div class="modal-overlay" onclick="if(event.target===this) closeModal()">';
     html += '<div class="modal modal-large' + (modalExpanded ? " modal-expanded" : "") + '">';
     html += '<div class="modal-header">';
-    html += "<h2>" + sanitize(compte.Name || t("modalEditCompte")) + "</h2>";
+    html += "<h2>" + sanitize(isNew ? t("modalNewCompte") : compte.Name || t("modalEditCompte")) + "</h2>";
     html += '<div class="modal-header-actions">';
-    html += '<button class="modal-expand-btn" title="' + (currentLang === "fr" ? "Agrandir / r\xE9duire" : "Expand / collapse") + '" onclick="toggleModalExpand(' + compte.id + ')">' + (modalExpanded ? "\u2921" : "\u2922") + "</button>";
+    if (!isNew) {
+      html += '<button class="modal-expand-btn" title="' + (currentLang === "fr" ? "Agrandir / r\xE9duire" : "Expand / collapse") + '" onclick="toggleModalExpand(' + compte.id + ')">' + (modalExpanded ? "\u2921" : "\u2922") + "</button>";
+    }
     html += '<button class="modal-close" onclick="closeModal()">\u2715</button>';
     html += "</div>";
     html += "</div>";
-    html += '<div class="modal-tabs">';
-    ["fiche", "info", "contacts", "contrats", "comments", "tasks"].forEach(function(tab) {
-      var labels = {
-        fiche: currentLang === "fr" ? "Informations" : "Info",
-        info: currentLang === "fr" ? "Modifier" : "Edit",
-        contacts: t("contactsTitle"),
-        contrats: t("contractsTitle"),
-        comments: t("commentsTitle"),
-        tasks: t("tasksTitle")
-      };
-      html += '<button class="modal-tab-btn ' + (editModalActiveTab === tab ? "active" : "") + `" onclick="switchModalTab('` + tab + "', " + compte.id + ')">' + labels[tab] + "</button>";
-    });
-    html += "</div>";
+    if (!isNew) {
+      html += '<div class="modal-tabs">';
+      ["fiche", "info", "contacts", "contrats", "comments", "tasks"].forEach(function(tab) {
+        var labels = {
+          fiche: currentLang === "fr" ? "Informations" : "Info",
+          info: currentLang === "fr" ? "Modifier" : "Edit",
+          contacts: t("contactsTitle"),
+          contrats: t("contractsTitle"),
+          comments: t("commentsTitle"),
+          tasks: t("tasksTitle")
+        };
+        html += '<button class="modal-tab-btn ' + (editModalActiveTab === tab ? "active" : "") + `" onclick="switchModalTab('` + tab + "', " + compte.id + ')">' + labels[tab] + "</button>";
+      });
+      html += "</div>";
+    }
     html += '<div class="modal-body">';
-    if (editModalActiveTab === "fiche") html += renderFicheTab(compte);
+    if (isNew) html += renderInfoTab(compte);
+    else if (editModalActiveTab === "fiche") html += renderFicheTab(compte);
     else if (editModalActiveTab === "info") html += renderInfoTab(compte);
     else if (editModalActiveTab === "contacts") html += renderContactsTab(compte);
     else if (editModalActiveTab === "contrats") html += renderContractsTab(compte);
     else if (editModalActiveTab === "comments") html += renderCommentsTab(compte);
     else if (editModalActiveTab === "tasks") html += renderTasksTab(compte);
     html += "</div>";
-    if (editModalActiveTab === "info") {
+    if (isNew || editModalActiveTab === "info") {
       html += '<div class="modal-footer">';
-      if (isOwner) html += '<button class="btn btn-danger" onclick="deleteCompte(' + compte.id + ')">' + t("delete") + "</button>";
+      if (isOwner && !isNew) html += '<button class="btn btn-danger" onclick="deleteCompte(' + compte.id + ')">' + t("delete") + "</button>";
       html += '<div style="flex:1;"></div>';
       html += '<button class="btn btn-secondary" onclick="closeModal()">' + t("cancel") + "</button>";
       html += '<button class="btn btn-primary" onclick="saveCompteFromModal(' + compte.id + ')">' + t("save") + "</button>";
@@ -2842,6 +2876,7 @@
     return html;
   }
   function closeModal() {
+    isNewCompteDraft = false;
     var modalContainer = document.getElementById("modal-container");
     modalContainer.innerHTML = "";
     modalContainer.classList.add("hidden");

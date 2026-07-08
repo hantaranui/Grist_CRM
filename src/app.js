@@ -51,7 +51,7 @@ import {
 } from './views/carte.js';
 import {
   editModalActiveTab, setEditModalActiveTab, editModalDraft, clearEditModalDraft,
-  toggleModalExpand, openEditCompteModal, switchModalTab, onAddressStreetInput,
+  toggleModalExpand, openEditCompteModal, openNewCompteModal, switchModalTab, onAddressStreetInput,
   hideAddressSuggestions, selectAddressSuggestion, refreshNextActionOptions, recalcRelanceDate,
   closeModal, showConfirmModal
 } from './modal/compte-modal.js';
@@ -76,7 +76,7 @@ export {
 };
 export {
   editModalActiveTab, setEditModalActiveTab, editModalDraft, clearEditModalDraft,
-  openEditCompteModal, closeModal, showConfirmModal
+  openEditCompteModal, openNewCompteModal, closeModal, showConfirmModal
 };
 
 // =============================================================================

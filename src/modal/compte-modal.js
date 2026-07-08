@@ -19,6 +19,9 @@ import {
 export var editModalActiveTab = 'fiche';
 export function setEditModalActiveTab(tab) { editModalActiveTab = tab; }
 var modalExpanded = true;
+// Fiche en cours de création (aucun enregistrement Grist tant que l'utilisateur n'a pas
+// cliqué sur Enregistrer) — cf. openNewCompteModal().
+var isNewCompteDraft = false;
 
 export function toggleModalExpand(compteId) {
   captureInfoDraftIfPresent();
@@ -59,6 +62,7 @@ function captureInfoDraftIfPresent() {
 export function openEditCompteModal(compteId, keepTab) {
   var compte = getCompteById(compteId);
   if (!compte) return;
+  isNewCompteDraft = false;
   if (!keepTab) { editModalActiveTab = 'fiche'; editModalDraft = null; }
 
   var modalContainer = document.getElementById('modal-container');
@@ -66,30 +70,57 @@ export function openEditCompteModal(compteId, keepTab) {
   modalContainer.classList.remove('hidden');
 }
 
+// Ouvre le formulaire pour une nouvelle fiche sans rien créer dans Grist : l'enregistrement
+// n'a lieu que lorsque l'utilisateur clique sur "Enregistrer" (cf. saveCompteFromModal).
+export function openNewCompteModal(initialType) {
+  isNewCompteDraft = true;
+  editModalActiveTab = 'info';
+  editModalDraft = null;
+
+  var draftCompte = {
+    id: null,
+    Name: '', Type: initialType || 'prospect', Status: getKanbanStatuses()[0].key, Priority: 'medium',
+    Responsible: 0, Amount: 0, Next_Action: '', Next_Action_Date: null, Relance_Date: null,
+    Category: '', Tag: '', Description: '', Website: '',
+    Address_Street: '', Address_Zip: '', Address_City: '', Address_Lat: null, Address_Lng: null,
+    Created_At: null
+  };
+
+  var modalContainer = document.getElementById('modal-container');
+  modalContainer.innerHTML = renderCompteModal(draftCompte);
+  modalContainer.classList.remove('hidden');
+}
+
 function renderCompteModal(compte) {
+  var isNew = compte.id == null;
   var html = '<div class="modal-overlay" onclick="if(event.target===this) closeModal()">';
   html += '<div class="modal modal-large' + (modalExpanded ? ' modal-expanded' : '') + '">';
   html += '<div class="modal-header">';
-  html += '<h2>' + sanitize(compte.Name || t('modalEditCompte')) + '</h2>';
+  html += '<h2>' + sanitize(isNew ? t('modalNewCompte') : (compte.Name || t('modalEditCompte'))) + '</h2>';
   html += '<div class="modal-header-actions">';
-  html += '<button class="modal-expand-btn" title="' + (currentLang === 'fr' ? 'Agrandir / réduire' : 'Expand / collapse') + '" onclick="toggleModalExpand(' + compte.id + ')">' + (modalExpanded ? '⤡' : '⤢') + '</button>';
+  if (!isNew) {
+    html += '<button class="modal-expand-btn" title="' + (currentLang === 'fr' ? 'Agrandir / réduire' : 'Expand / collapse') + '" onclick="toggleModalExpand(' + compte.id + ')">' + (modalExpanded ? '⤡' : '⤢') + '</button>';
+  }
   html += '<button class="modal-close" onclick="closeModal()">✕</button>';
   html += '</div>';
   html += '</div>';
 
-  html += '<div class="modal-tabs">';
-  ['fiche', 'info', 'contacts', 'contrats', 'comments', 'tasks'].forEach(function(tab) {
-    var labels = {
-      fiche: currentLang === 'fr' ? 'Informations' : 'Info',
-      info: currentLang === 'fr' ? 'Modifier' : 'Edit',
-      contacts: t('contactsTitle'), contrats: t('contractsTitle'), comments: t('commentsTitle'), tasks: t('tasksTitle')
-    };
-    html += '<button class="modal-tab-btn ' + (editModalActiveTab === tab ? 'active' : '') + '" onclick="switchModalTab(\'' + tab + '\', ' + compte.id + ')">' + labels[tab] + '</button>';
-  });
-  html += '</div>';
+  if (!isNew) {
+    html += '<div class="modal-tabs">';
+    ['fiche', 'info', 'contacts', 'contrats', 'comments', 'tasks'].forEach(function(tab) {
+      var labels = {
+        fiche: currentLang === 'fr' ? 'Informations' : 'Info',
+        info: currentLang === 'fr' ? 'Modifier' : 'Edit',
+        contacts: t('contactsTitle'), contrats: t('contractsTitle'), comments: t('commentsTitle'), tasks: t('tasksTitle')
+      };
+      html += '<button class="modal-tab-btn ' + (editModalActiveTab === tab ? 'active' : '') + '" onclick="switchModalTab(\'' + tab + '\', ' + compte.id + ')">' + labels[tab] + '</button>';
+    });
+    html += '</div>';
+  }
 
   html += '<div class="modal-body">';
-  if (editModalActiveTab === 'fiche') html += renderFicheTab(compte);
+  if (isNew) html += renderInfoTab(compte);
+  else if (editModalActiveTab === 'fiche') html += renderFicheTab(compte);
   else if (editModalActiveTab === 'info') html += renderInfoTab(compte);
   else if (editModalActiveTab === 'contacts') html += renderContactsTab(compte);
   else if (editModalActiveTab === 'contrats') html += renderContractsTab(compte);
@@ -97,9 +128,9 @@ function renderCompteModal(compte) {
   else if (editModalActiveTab === 'tasks') html += renderTasksTab(compte);
   html += '</div>';
 
-  if (editModalActiveTab === 'info') {
+  if (isNew || editModalActiveTab === 'info') {
     html += '<div class="modal-footer">';
-    if (isOwner) html += '<button class="btn btn-danger" onclick="deleteCompte(' + compte.id + ')">' + t('delete') + '</button>';
+    if (isOwner && !isNew) html += '<button class="btn btn-danger" onclick="deleteCompte(' + compte.id + ')">' + t('delete') + '</button>';
     html += '<div style="flex:1;"></div>';
     html += '<button class="btn btn-secondary" onclick="closeModal()">' + t('cancel') + '</button>';
     html += '<button class="btn btn-primary" onclick="saveCompteFromModal(' + compte.id + ')">' + t('save') + '</button>';
@@ -534,6 +565,7 @@ function renderTasksTab(compte) {
 }
 
 export function closeModal() {
+  isNewCompteDraft = false;
   var modalContainer = document.getElementById('modal-container');
   modalContainer.innerHTML = '';
   modalContainer.classList.add('hidden');

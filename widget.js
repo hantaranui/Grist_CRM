@@ -1151,17 +1151,16 @@
     }
   }
   async function setContactConsent(contactId, compteId, checked) {
+    var record = {};
+    setField(record, "contacts", "consent", checked);
+    setField(record, "contacts", "consentDate", checked ? Math.floor(Date.now() / 1e3) : null);
     try {
-      await grist.docApi.applyUserActions([
-        ["UpdateRecord", CONTACTS_TABLE, contactId, {
-          RGPD_Consent: checked,
-          RGPD_Consent_Date: checked ? Math.floor(Date.now() / 1e3) : null
-        }]
-      ]);
+      await grist.docApi.applyUserActions([["UpdateRecord", CONTACTS_TABLE, contactId, record]]);
       await loadAllData();
       openEditCompteModal(compteId, true);
     } catch (e) {
       console.error("[CRM] Error setting consent:", e);
+      showToast("Erreur : " + e.message, "error");
     }
   }
   async function deleteContact(contactId, compteId) {
@@ -1194,10 +1193,12 @@
       date_export: (/* @__PURE__ */ new Date()).toLocaleString("fr-FR")
     };
     var blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    var blobUrl = URL.createObjectURL(blob);
     var link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
+    link.href = blobUrl;
     link.download = "contact_" + sanitizeFilename(contact.Name) + "_export.json";
     link.click();
+    URL.revokeObjectURL(blobUrl);
     showToast("Donn\xE9es export\xE9es", "success");
   }
   async function rgpdDeleteContact(contactId, compteId) {

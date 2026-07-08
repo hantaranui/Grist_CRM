@@ -32,17 +32,16 @@ export async function addContact(compteId) {
 }
 
 export async function setContactConsent(contactId, compteId, checked) {
+  var record = {};
+  setField(record, 'contacts', 'consent', checked);
+  setField(record, 'contacts', 'consentDate', checked ? Math.floor(Date.now() / 1000) : null);
   try {
-    await grist.docApi.applyUserActions([
-      ['UpdateRecord', CONTACTS_TABLE, contactId, {
-        RGPD_Consent: checked,
-        RGPD_Consent_Date: checked ? Math.floor(Date.now() / 1000) : null
-      }]
-    ]);
+    await grist.docApi.applyUserActions([['UpdateRecord', CONTACTS_TABLE, contactId, record]]);
     await loadAllData();
     openEditCompteModal(compteId, true);
   } catch (e) {
     console.error('[CRM] Error setting consent:', e);
+    showToast('Erreur : ' + e.message, 'error');
   }
 }
 
@@ -76,10 +75,12 @@ export function exportContactData(contactId) {
     date_export: new Date().toLocaleString('fr-FR')
   };
   var blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  var blobUrl = URL.createObjectURL(blob);
   var link = document.createElement('a');
-  link.href = URL.createObjectURL(blob);
+  link.href = blobUrl;
   link.download = 'contact_' + sanitizeFilename(contact.Name) + '_export.json';
   link.click();
+  URL.revokeObjectURL(blobUrl);
   showToast('Données exportées', 'success');
 }
 

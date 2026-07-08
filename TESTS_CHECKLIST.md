@@ -215,4 +215,5 @@ Cochez les cases au fur et à mesure de vos tests, et signalez-moi les bugs trou
 |---|---|---|---|---|
 | 1 | Pipeline (Kanban) — Création | Cliquer sur "+ Client"/"+ Prospect" créait immédiatement une fiche vide dans Grist. Fermer avec la croix (✕) ou "Annuler" ne la supprimait pas : la fiche fantôme restait en base. | Majeur | ✅ Corrigé |
 | 2 | Journal d'activité (CRM_JournalActivite) | Toutes les actions (création/modification/suppression de compte, déplacement Kanban, conversion en client, suppression RGPD contact) étaient journalisées, alors que seules les notes et les tâches doivent l'être. | Mineur (demande produit) | ✅ Corrigé |
+| 3 | Pipeline (Kanban) — Statut Client/Prospect | Le passage prospect → client ne fonctionnait que dans un sens (glisser vers "Contrat signé"). Aucun moyen de revenir en arrière automatiquement, et le réglage "masquer les clients depuis N jours" ne correspondait plus au besoin. | Mineur (demande produit) | ✅ Corrigé |
 | | | | | |

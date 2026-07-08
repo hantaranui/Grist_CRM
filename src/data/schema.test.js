@@ -1,5 +1,6 @@
 // Flux critiques : création des tables sur un document neuf, et migrations sur un document
-// existant — colonne Prochaine_Action en Choix unique, et nettoyage complet de l'ancienne
+// existant — colonne Prochaine_Action en Choix unique, colonne Tag en Choix unique +
+// suppression de la table CRM_Tags devenue inutile, et nettoyage complet de l'ancienne
 // file d'attente email (colonnes + réglages webhook_url/email_templates).
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { createMockGrist } from '../../test/mock-grist.js';
@@ -24,6 +25,37 @@ describe('ensureTables — document neuf', () => {
     var cols = globalThis.grist._tables.CRM_Comptes.columns;
     expect(cols).not.toContain('Email_Status');
     expect(cols).not.toContain('Email_Sujet');
+  });
+
+  it('crée Tag en type Choice (pas Texte libre) et ne crée plus la table CRM_Tags', async () => {
+    globalThis.grist = createMockGrist({});
+    var schema = await import('./schema.js');
+    await schema.ensureTables();
+    expect(globalThis.grist._tables.CRM_Comptes.columnTypes.Tag).toBe('Choice');
+    expect(Object.keys(globalThis.grist._tables)).not.toContain('CRM_Tags');
+  });
+});
+
+describe('ensureTables — document existant avec CRM_Tags et Tag en Texte libre', () => {
+  beforeEach(() => {
+    globalThis.grist = createMockGrist({
+      CRM_Comptes: {
+        columns: ['Nom', 'Tag'],
+        rows: [{ id: 1, Nom: 'Client historique', Tag: 'fidèle' }]
+      },
+      CRM_Tags: {
+        columns: ['Nom', 'Couleur'],
+        rows: [{ id: 1, Nom: 'fidèle', Couleur: '#22c55e' }]
+      }
+    });
+  });
+
+  it('supprime la table CRM_Tags et convertit Tag en Choix unique sans perdre les données', async () => {
+    var schema = await import('./schema.js');
+    await schema.ensureTables();
+    expect(Object.keys(globalThis.grist._tables)).not.toContain('CRM_Tags');
+    expect(globalThis.grist._tables.CRM_Comptes.columnTypes.Tag).toBe('Choice');
+    expect(globalThis.grist._tables.CRM_Comptes.rows.get(1).Tag).toBe('fidèle');
   });
 });
 

@@ -7,14 +7,14 @@ import { sanitize, formatAmount, escapeCsv, sanitizeFilename, capitalize, slugif
 import { DEPARTEMENTS_FR, getDepartementFromZip, getDepartementLabel, getCompteDepartement } from './utils/geo.js';
 import { getTextColorForBackground } from './utils/colors.js';
 import {
-  comptes, contacts, contracts, equipe, crmComments, crmTasks, categories, tags, activityLog,
+  comptes, contacts, contracts, equipe, crmComments, crmTasks, categories, activityLog,
   currentFilterType, currentFilterPriority, currentFilterCategory, currentFilterTag,
   kanbanSearch, kanbanShowAll, isOwner, isEditor, currentUserEmail, currentTab,
   setRole, setCurrentUserEmail, setCurrentFilterType, setKanbanSearchState, setKanbanShowAllState, setCurrentTab
 } from './state.js';
 import {
   COMPTES_TABLE, CONTACTS_TABLE, CONTRATS_TABLE, COMMENTAIRES_TABLE, TACHES_TABLE, EQUIPE_TABLE,
-  CATEGORIES_TABLE, TAGS_TABLE, CONFIG_TABLE, PARAMETRES_TABLE, JOURNAL_TABLE,
+  CATEGORIES_TABLE, CONFIG_TABLE, PARAMETRES_TABLE, JOURNAL_TABLE,
   DEFAULT_COMPTES_TABLE, DEFAULT_CONTACTS_TABLE, DEFAULT_CONTRATS_TABLE, DEFAULT_EQUIPE_TABLE
 } from './config/tables.js';
 import { columnMapping, getColumnName, setField } from './config/column-mapping.js';
@@ -53,7 +53,7 @@ import {
   editModalActiveTab, setEditModalActiveTab, editModalDraft, clearEditModalDraft,
   toggleModalExpand, openEditCompteModal, openNewCompteModal, switchModalTab, onAddressStreetInput,
   hideAddressSuggestions, selectAddressSuggestion, refreshNextActionOptions, recalcRelanceDate,
-  closeModal, showConfirmModal
+  closeModal, showConfirmModal, handleTagSelectChange
 } from './modal/compte-modal.js';
 import { exportComptesToCsv } from './io/export.js';
 import { triggerCsvImport, triggerExcelImport, handleCsvImport, handleExcelImport } from './io/import.js';
@@ -65,6 +65,8 @@ import {
   getKanbanStatuses, getStatusLabel, getStatusColor,
   onStatusDragStart, onStatusDragOver, onStatusDragEnd, onStatusDrop,
   updateKanbanStatusDraft, updateKanbanStatusFlag, addKanbanStatusDraft, removeKanbanStatusDraft, commitKanbanStatuses,
+  getTagsList, getTagLabel, addTagValue,
+  updateTagDraftLabel, updateTagDraftColor, addTagDraft, removeTagDraft, commitTagsList,
   getEquipeRoles, addEquipeRole,
   loadSettings,
   renderSettingsView, addCustomField
@@ -72,6 +74,7 @@ import {
 export {
   getAccountTypes, getAccountTypeLabel, getNextActions, getNextActionLabel, getNextActionReminderDays,
   getKanbanStatuses, getStatusLabel, getStatusColor,
+  getTagsList, getTagLabel, addTagValue,
   getEquipeRoles, addEquipeRole, renderSettingsView
 };
 export {
@@ -393,21 +396,22 @@ if (!isInsideGrist()) {
 // =============================================================================
 Object.assign(window, {
   addAccountTypeDraft, addContact, addContract, addCrmComment, addCrmTask, addCustomField,
-  addEquipeMember, addKanbanStatusDraft, addNextActionDraft, cancelCrmCommentEdit, clearRelance,
+  addEquipeMember, addKanbanStatusDraft, addNextActionDraft, addTagDraft, cancelCrmCommentEdit, clearRelance,
   closeAllPopups, closeModal, commitAccountTypes,
-  commitKanbanStatuses, commitNextActions, createCompte,
+  commitKanbanStatuses, commitNextActions, commitTagsList, createCompte,
   deleteCompte, deleteContact, deleteContract, deleteCrmComment, deleteCrmTask, deleteEquipeMember,
   downloadContractFile, editCrmComment, exportComptesToCsv,
-  exportContactData, handleCsvImport, handleEquipeRoleSelectChange, handleExcelImport,
+  exportContactData, handleCsvImport, handleEquipeRoleSelectChange, handleExcelImport, handleTagSelectChange,
   hideAddressSuggestions, onAddressStreetInput, onKanbanDragLeave, onKanbanDragOver,
   onKanbanDragStart, onKanbanDrop, onStatusDragEnd, onStatusDragOver, onStatusDragStart, onStatusDrop,
   openEditCompteModal, recalcRelanceDate, refreshNextActionOptions, removeAccountTypeDraft,
-  removeKanbanStatusDraft, removeNextActionDraft, renderTableView,
+  removeKanbanStatusDraft, removeNextActionDraft, removeTagDraft, renderTableView,
   rgpdDeleteContact, saveCompteFromModal, saveCrmComment, selectAddressSuggestion,
   setCarteFilterDepartement, setCarteFilterType, setCarteMetric, setCarteMode, setContactConsent,
   setFilterType, setKanbanSearch, setKanbanShowAll, sortTable, switchModalTab, switchTab,
   toggleCrmTask, toggleModalExpand,
   triggerCsvImport, triggerExcelImport, updateAccountTypeDraftColor,
   updateAccountTypeDraftLabel, updateFileLabel, updateKanbanStatusDraft,
-  updateKanbanStatusFlag, updateNextActionDraftDays, updateNextActionDraftLabel
+  updateKanbanStatusFlag, updateNextActionDraftDays, updateNextActionDraftLabel,
+  updateTagDraftColor, updateTagDraftLabel
 });

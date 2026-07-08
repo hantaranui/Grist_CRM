@@ -216,7 +216,6 @@
   var crmComments = [];
   var crmTasks = [];
   var categories = [];
-  var tags = [];
   var activityLog = [];
   var currentFilterType = null;
   var currentFilterPriority = null;
@@ -256,7 +255,6 @@
   var TACHES_TABLE = "CRM_Taches";
   var EQUIPE_TABLE = "CRM_Equipe";
   var CATEGORIES_TABLE = "CRM_Categories";
-  var TAGS_TABLE = "CRM_Tags";
   var CONFIG_TABLE = "CRM_Configuration";
   var PARAMETRES_TABLE = "CRM_Parametres";
   var JOURNAL_TABLE = "CRM_JournalActivite";
@@ -409,7 +407,7 @@
             { id: "Date_Prochaine_Action", type: "Date" },
             { id: "Date_Relance", type: "Date" },
             { id: "Categorie", type: "Text" },
-            { id: "Tag", type: "Text" },
+            { id: "Tag", type: "Choice", widgetOptions: JSON.stringify({ choices: [] }) },
             { id: "Description", type: "Text" },
             { id: "Site_Web", type: "Text" },
             { id: "Adresse_Rue", type: "Text" },
@@ -480,14 +478,6 @@
             { id: "Nom", type: "Text" },
             { id: "Couleur", type: "Text" },
             { id: "Ordre", type: "Int" }
-          ]]
-        ]);
-      }
-      if (existingTables.indexOf(TAGS_TABLE) === -1) {
-        await grist.docApi.applyUserActions([
-          ["AddTable", TAGS_TABLE, [
-            { id: "Nom", type: "Text" },
-            { id: "Couleur", type: "Text" }
           ]]
         ]);
       }
@@ -668,6 +658,22 @@
         ]);
       } catch (e) {
         console.error("[CRM] Migration Prochaine_Action (Choix) ignor\xE9e :", e.message);
+      }
+      try {
+        await grist.docApi.applyUserActions([
+          ["ModifyColumn", COMPTES_TABLE, "Tag", { type: "Choice" }]
+        ]);
+      } catch (e) {
+        console.error("[CRM] Migration Tag (Choix) ignor\xE9e :", e.message);
+      }
+      try {
+        var tablesForTagsCleanup = await grist.docApi.listTables();
+        if (tablesForTagsCleanup.indexOf("CRM_Tags") !== -1) {
+          await grist.docApi.applyUserActions([["RemoveTable", "CRM_Tags"]]);
+          console.log("[CRM] Table CRM_Tags supprim\xE9e (remplac\xE9e par la liste de choix Tag)");
+        }
+      } catch (e) {
+        console.error("[CRM] Suppression de CRM_Tags ignor\xE9e :", e.message);
       }
       var finalTables = await grist.docApi.listTables();
       if (finalTables.length > existingTables.length) {
@@ -857,17 +863,6 @@
       categories.length = 0;
     }
     try {
-      var tagData = await grist.docApi.fetchTable(TAGS_TABLE);
-      tags.length = 0;
-      if (tagData && tagData.id) {
-        for (var q = 0; q < tagData.id.length; q++) {
-          tags.push({ id: tagData.id[q], Name: tagData.Nom ? tagData.Nom[q] : "", Color: tagData.Couleur ? tagData.Couleur[q] : "" });
-        }
-      }
-    } catch (e) {
-      tags.length = 0;
-    }
-    try {
       var logData = await grist.docApi.fetchTable(JOURNAL_TABLE);
       activityLog.length = 0;
       if (logData && logData.id) {
@@ -1039,7 +1034,17 @@
     setField(record, "comptes", "nextActionDate", toEpoch(getVal("compte-next-action-date", "")));
     setField(record, "comptes", "relanceDate", toEpoch(getVal("compte-relance-date", "")));
     setField(record, "comptes", "category", getVal("compte-category", ""));
-    setField(record, "comptes", "tag", getVal("compte-tag", ""));
+    var tagValue = getVal("compte-tag", "");
+    if (tagValue === "__new__") {
+      var newTagLabel = getVal("compte-tag-custom", "").trim();
+      if (newTagLabel) {
+        var newTag = await addTagValue(newTagLabel);
+        tagValue = newTag.key;
+      } else {
+        tagValue = "";
+      }
+    }
+    setField(record, "comptes", "tag", tagValue);
     setField(record, "comptes", "description", getVal("compte-description", ""));
     setField(record, "comptes", "website", getVal("compte-website", ""));
     setField(record, "comptes", "addressStreet", getVal("compte-address-street", ""));
@@ -2411,6 +2416,7 @@
       relanceDate: getVal("compte-relance-date", ""),
       category: getVal("compte-category", ""),
       tag: getVal("compte-tag", ""),
+      tagCustom: getVal("compte-tag-custom", ""),
       description: getVal("compte-description", ""),
       website: getVal("compte-website", ""),
       addressStreet: getVal("compte-address-street", ""),
@@ -2528,6 +2534,30 @@
       return '<option value="' + s.key + '"' + (selectedKey === s.key ? " selected" : "") + ">" + sanitize(s.label) + "</option>";
     }).join("");
   }
+  function buildTagOptions(selectedKey) {
+    var html = '<option value="">' + (currentLang === "fr" ? "(aucun)" : "(none)") + "</option>";
+    var found = !selectedKey;
+    getTagsList().forEach(function(tg) {
+      if (tg.key === selectedKey) found = true;
+      html += '<option value="' + tg.key + '"' + (selectedKey === tg.key ? " selected" : "") + ">" + sanitize(tg.label) + "</option>";
+    });
+    if (selectedKey && selectedKey !== "__new__" && !found) {
+      html += '<option value="' + sanitize(selectedKey) + '" selected>' + sanitize(selectedKey) + "</option>";
+    }
+    html += '<option value="__new__"' + (selectedKey === "__new__" ? " selected" : "") + ">+ " + (currentLang === "fr" ? "Cr\xE9er un nouveau tag..." : "Create new tag...") + "</option>";
+    return html;
+  }
+  function handleTagSelectChange(select) {
+    var customInput = document.getElementById("compte-tag-custom");
+    if (!customInput) return;
+    if (select.value === "__new__") {
+      customInput.classList.remove("hidden");
+      customInput.focus();
+    } else {
+      customInput.classList.add("hidden");
+      customInput.value = "";
+    }
+  }
   function ficheRow(label, value, isLink) {
     var display = value ? sanitize(value) : '<span class="fiche-row-empty">\u2014</span>';
     if (value && isLink === "web") {
@@ -2581,7 +2611,7 @@
     html += ficheCard(
       "\u{1F3F7}\uFE0F",
       fr ? "Cat\xE9gorisation" : "Categorization",
-      ficheRow(t("fieldCategory"), compte.Category) + ficheRow(t("fieldTag"), compte.Tag)
+      ficheRow(t("fieldCategory"), compte.Category) + ficheRow(t("fieldTag"), getTagLabel(compte.Tag))
     );
     html += "</div>";
     if (compte.Description) {
@@ -2602,6 +2632,7 @@
     var vRelanceDate = d ? d.relanceDate : epochToInputDate(compte.Relance_Date);
     var vCategory = d ? d.category : compte.Category;
     var vTag = d ? d.tag : compte.Tag;
+    var vTagCustom = d ? d.tagCustom : "";
     var vDescription = d ? d.description : compte.Description;
     var vWebsite = d ? d.website : compte.Website;
     var vAddressStreet = d ? d.addressStreet : compte.Address_Street;
@@ -2636,7 +2667,7 @@
     html += formField(t("fieldNextActionDate"), '<input id="compte-next-action-date" type="date" value="' + sanitize(vNextActionDate) + '" onchange="recalcRelanceDate()">');
     html += formField(t("fieldRelanceDate"), '<input id="compte-relance-date" type="date" value="' + sanitize(vRelanceDate) + '">');
     html += formField(t("fieldCategory"), '<input id="compte-category" type="text" value="' + sanitize(vCategory) + '">');
-    html += formField(t("fieldTag"), '<input id="compte-tag" type="text" value="' + sanitize(vTag) + '">');
+    html += formField(t("fieldTag"), '<select id="compte-tag" onchange="handleTagSelectChange(this)">' + buildTagOptions(vTag) + '</select><input id="compte-tag-custom" type="text" class="' + (vTag === "__new__" ? "" : "hidden") + '" value="' + sanitize(vTagCustom) + '" placeholder="' + (currentLang === "fr" ? "Nom du nouveau tag" : "New tag name") + '" style="margin-top:6px;">');
     html += formField(t("fieldWebsite"), '<input id="compte-website" type="text" placeholder="https://..." value="' + sanitize(vWebsite) + '">');
     html += '<div class="form-field form-field-address" style="position:relative;">';
     html += "<label>" + sanitize(t("fieldAddressStreet")) + "</label>";
@@ -3486,6 +3517,106 @@
     showToast(currentLang === "fr" ? "Pipeline mis \xE0 jour" : "Pipeline updated", "success");
     refreshAllViews();
   }
+  var defaultTagsList = [];
+  var customTagsList = null;
+  function getTagsList() {
+    return customTagsList || defaultTagsList;
+  }
+  function getTagLabel(key) {
+    if (!key) return "";
+    var found = getTagsList().find(function(tg) {
+      return tg.key === key;
+    });
+    return found ? found.label : key;
+  }
+  async function saveTagsList() {
+    await saveSetting("tags_list", JSON.stringify(customTagsList));
+  }
+  async function addTagValue(label) {
+    var list = getTagsList().slice();
+    var slug = slugifyTypeKey(label);
+    var existingKeys = list.map(function(tg) {
+      return tg.key;
+    });
+    var finalKey = slug, n = 2;
+    while (existingKeys.indexOf(finalKey) !== -1) {
+      finalKey = slug + "_" + n;
+      n++;
+    }
+    var newTag = { key: finalKey, label, color: "#CCCCCC" };
+    list.push(newTag);
+    customTagsList = list;
+    await saveTagsList();
+    await syncChoiceColumnOptions(COMPTES_TABLE, getColumnName("comptes", "tag"), customTagsList);
+    return newTag;
+  }
+  var draftTagsList = null;
+  function renderTagsList() {
+    var list = draftTagsList || getTagsList();
+    var html = "";
+    if (!list.length) html += '<div class="empty-state">' + (currentLang === "fr" ? "Aucun tag" : "No tag") + "</div>";
+    list.forEach(function(tg, idx) {
+      html += '<div class="kanban-status-edit-row">';
+      html += '<input type="color" value="' + (tg.color || "#CCCCCC") + '" title="' + (currentLang === "fr" ? "Couleur du badge" : "Badge color") + '" onchange="updateTagDraftColor(' + idx + ', this.value)">';
+      html += '<input type="text" value="' + sanitize(tg.label) + '" oninput="updateTagDraftLabel(' + idx + ', this.value)">';
+      html += '<button class="btn-icon" title="' + (currentLang === "fr" ? "Supprimer" : "Delete") + '" onclick="removeTagDraft(' + idx + ')">\u{1F5D1}\uFE0F</button>';
+      html += "</div>";
+    });
+    html += '<div class="kanban-status-edit-row">';
+    html += '<input type="text" id="new-tag-name" placeholder="' + (currentLang === "fr" ? "Nom du nouveau tag" : "New tag name") + '" style="flex:1;">';
+    html += "</div>";
+    return html;
+  }
+  function updateTagDraftLabel(idx, val) {
+    if (!draftTagsList) draftTagsList = JSON.parse(JSON.stringify(getTagsList()));
+    draftTagsList[idx].label = val;
+  }
+  function updateTagDraftColor(idx, val) {
+    if (!draftTagsList) draftTagsList = JSON.parse(JSON.stringify(getTagsList()));
+    draftTagsList[idx].color = val;
+  }
+  function addTagDraft() {
+    if (!draftTagsList) draftTagsList = JSON.parse(JSON.stringify(getTagsList()));
+    var label = getVal("new-tag-name", "").trim();
+    if (!label) {
+      showToast(currentLang === "fr" ? "Indiquez un nom de tag avant d\u2019ajouter" : "Enter a tag name before adding", "error");
+      return;
+    }
+    var slug = slugifyTypeKey(label);
+    var existingKeys = draftTagsList.map(function(tg) {
+      return tg.key;
+    });
+    var finalKey = slug, n = 2;
+    while (existingKeys.indexOf(finalKey) !== -1) {
+      finalKey = slug + "_" + n;
+      n++;
+    }
+    draftTagsList.push({ key: finalKey, label, color: "#CCCCCC" });
+    commitTagsList();
+  }
+  function removeTagDraft(idx) {
+    if (!draftTagsList) draftTagsList = JSON.parse(JSON.stringify(getTagsList()));
+    draftTagsList.splice(idx, 1);
+    document.getElementById("tags-list").innerHTML = renderTagsList();
+  }
+  async function commitTagsList() {
+    if (!draftTagsList) return;
+    var previousTags = customTagsList;
+    customTagsList = draftTagsList;
+    draftTagsList = null;
+    try {
+      await saveTagsList();
+    } catch (e) {
+      customTagsList = previousTags;
+      console.error("[CRM] \xC9chec sauvegarde des tags :", e);
+      showToast((currentLang === "fr" ? "\xC9chec de l\u2019enregistrement : " : "Save failed: ") + e.message, "error", 8e3);
+      return;
+    }
+    var listEl = document.getElementById("tags-list");
+    if (listEl) listEl.innerHTML = renderTagsList();
+    await syncChoiceColumnOptions(COMPTES_TABLE, getColumnName("comptes", "tag"), customTagsList);
+    showToast(currentLang === "fr" ? "Tags enregistr\xE9s" : "Tags saved", "success");
+  }
   var defaultEquipeRoles = ["Commercial", "Manager", "Support", "Direction"];
   var customEquipeRoles = null;
   function getEquipeRoles() {
@@ -3556,6 +3687,12 @@
         } catch (e) {
         }
       }
+      if (_settingsCache.tags_list) {
+        try {
+          customTagsList = JSON.parse(_settingsCache.tags_list.value);
+        } catch (e) {
+        }
+      }
       if (_settingsCache.next_actions_prospect) {
         try {
           customNextActionsProspect = JSON.parse(_settingsCache.next_actions_prospect.value);
@@ -3572,6 +3709,7 @@
       syncChoiceColumnOptions(COMPTES_TABLE, getColumnName("comptes", "type"), getAccountTypes());
       syncChoiceColumnOptions(COMPTES_TABLE, getColumnName("comptes", "status"), getKanbanStatuses());
       syncChoiceColumnOptions(COMPTES_TABLE, getColumnName("comptes", "nextAction"), getAllNextActionsMerged());
+      syncChoiceColumnOptions(COMPTES_TABLE, getColumnName("comptes", "tag"), getTagsList());
       if (_settingsCache.equipe_roles) {
         try {
           customEquipeRoles = JSON.parse(_settingsCache.equipe_roles.value);
@@ -3618,6 +3756,14 @@
     html += '<button class="btn btn-secondary" onclick="addAccountTypeDraft()">+ ' + (currentLang === "fr" ? "Ajouter un type" : "Add a type") + "</button>";
     html += '<button class="btn btn-primary" style="margin-left:8px;" onclick="commitAccountTypes()">' + t("save") + "</button>";
     html += "</div>";
+    html += "</div>";
+    if (!draftTagsList) draftTagsList = JSON.parse(JSON.stringify(getTagsList()));
+    html += '<div class="settings-section" style="margin-bottom:14px;">';
+    html += "<h3>" + (currentLang === "fr" ? "Tags" : "Tags") + "</h3>";
+    html += '<p class="settings-hint">' + (currentLang === "fr" ? "Liste des tags disponibles sur une fiche compte (choix unique). Peuvent aussi \xEAtre cr\xE9\xE9s directement depuis la fiche." : "Available tags on an account record (single choice). Can also be created directly from the record.") + "</p>";
+    html += '<div id="tags-list">' + renderTagsList() + "</div>";
+    html += '<button class="btn btn-secondary" onclick="addTagDraft()">+ ' + (currentLang === "fr" ? "Ajouter un tag" : "Add a tag") + "</button>";
+    html += '<button class="btn btn-primary" style="margin-left:8px;" onclick="commitTagsList()">' + t("save") + "</button>";
     html += "</div>";
     html += '<div class="settings-row-2col">';
     html += '<div class="settings-section">';
@@ -4015,6 +4161,7 @@
     addEquipeMember,
     addKanbanStatusDraft,
     addNextActionDraft,
+    addTagDraft,
     cancelCrmCommentEdit,
     clearRelance,
     closeAllPopups,
@@ -4022,6 +4169,7 @@
     commitAccountTypes,
     commitKanbanStatuses,
     commitNextActions,
+    commitTagsList,
     createCompte,
     deleteCompte,
     deleteContact,
@@ -4036,6 +4184,7 @@
     handleCsvImport,
     handleEquipeRoleSelectChange,
     handleExcelImport,
+    handleTagSelectChange,
     hideAddressSuggestions,
     onAddressStreetInput,
     onKanbanDragLeave,
@@ -4052,6 +4201,7 @@
     removeAccountTypeDraft,
     removeKanbanStatusDraft,
     removeNextActionDraft,
+    removeTagDraft,
     renderTableView,
     rgpdDeleteContact,
     saveCompteFromModal,
@@ -4078,6 +4228,8 @@
     updateKanbanStatusDraft,
     updateKanbanStatusFlag,
     updateNextActionDraftDays,
-    updateNextActionDraftLabel
+    updateNextActionDraftLabel,
+    updateTagDraftColor,
+    updateTagDraftLabel
   });
 })();

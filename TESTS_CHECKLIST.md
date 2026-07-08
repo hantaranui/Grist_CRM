@@ -17,22 +17,22 @@ Cochez les cases au fur et à mesure de vos tests, et signalez-moi les bugs trou
 ## 1. Onglet Pipeline (Kanban)
 
 ### Affichage
-- [ ] Les colonnes du pipeline s'affichent dans le bon ordre, avec les bonnes couleurs
-- [ ] Chaque carte affiche : nom, badge type, priorité (couleur du point), contact principal, montant, prochaine action, date de relance
-- [ ] Le compteur de cartes par colonne est correct (reflète le nombre réellement affiché, pas le total si limité à 15)
-- [ ] Les cartes en retard de relance sont mises en évidence (couleur/style "relance-late")
-- [ ] La colonne "Contrat signé" n'affiche par défaut que les **15 clients les plus récents** (les plus récemment convertis/créés en haut)
-- [ ] La case "Afficher tous les clients" fait apparaître **tous** les clients dans la colonne "Contrat signé" (plus seulement les 15 derniers)
+- [x] Les colonnes du pipeline s'affichent dans le bon ordre, avec les bonnes couleurs
+- [x] Chaque carte affiche : nom, badge type, priorité (couleur du point), contact principal, montant, prochaine action, date de relance
+- [x] Le compteur de cartes par colonne est correct (reflète le nombre réellement affiché, pas le total si limité à 15)
+- [x] Les cartes en retard de relance sont mises en évidence (couleur/style "relance-late")
+- [x] La colonne "Contrat signé" n'affiche par défaut que les **15 clients les plus récents** (les plus récemment convertis/créés en haut)
+- [x] La case "Afficher tous les clients" fait apparaître **tous** les clients dans la colonne "Contrat signé" (plus seulement les 15 derniers)
 
 ### Filtres / recherche
-- [ ] Le filtre par type (Tous / Client / Prospect / Ancien) fonctionne
-- [ ] La recherche texte (si présente sur cet onglet) filtre correctement
+- [x] Le filtre par type (Tous / Client / Prospect / Ancien) fonctionne
+- [x] La recherche texte (si présente sur cet onglet) filtre correctement
 
 ### Drag & drop — gestion automatique du statut Client/Prospect
-- [ ] Glisser une carte d'une colonne à une autre met à jour son statut
-- [ ] Glisser un prospect vers l'étape "Contrat signé" (🤝) le transforme bien en client (badge type + Client_Depuis renseigné), et la carte apparaît en haut de la colonne "Contrat signé"
-- [ ] Glisser un client depuis "Contrat signé" vers une étape antérieure du pipeline (ex. Négociation) le fait **redevenir prospect** (badge type + Client_Depuis effacé)
-- [ ] Glisser vers une étape "🚫 sans suite" arrête bien les relances (vérifier onglet Tâches de la fiche)
+- [x] Glisser une carte d'une colonne à une autre met à jour son statut
+- [x] Glisser un prospect vers l'étape "Contrat signé" (🤝) le transforme bien en client (badge type + Client_Depuis renseigné), et la carte apparaît en haut de la colonne "Contrat signé"
+- [x] Glisser un client depuis "Contrat signé" vers une étape antérieure du pipeline (ex. Négociation) le fait **redevenir prospect** (badge type + Client_Depuis effacé)
+- [x] Glisser vers une étape "🚫 sans suite" arrête bien les relances (vérifier onglet Tâches de la fiche)
 - [ ] Un toast de confirmation s'affiche après le déplacement (y compris pour le retour en arrière client → prospect)
 - [ ] Le déplacement échoue proprement (message d'erreur) si la connexion Grist est coupée
 
@@ -106,6 +106,9 @@ Cochez les cases au fur et à mesure de vos tests, et signalez-moi les bugs trou
 
 ### Onglet Modifier
 - [ ] Tous les champs se pré-remplissent avec les valeurs actuelles
+- [ ] Le champ Tag est un menu déroulant (choix unique), pas du texte libre
+- [ ] Choisir "+ Créer un nouveau tag..." affiche un champ de saisie ; saisir un nom puis Enregistrer crée le tag (visible ensuite dans Paramètres) et l'assigne à la fiche
+- [ ] Choisir "+ Créer un nouveau tag..." puis Enregistrer **sans saisir de nom** n'assigne aucun tag (pas d'erreur bloquante)
 - [ ] Changer le type recharge bien la liste des prochaines actions disponibles
 - [ ] Choisir une prochaine action + une date recalcule automatiquement la date de relance (délai configuré dans Paramètres)
 - [ ] **Autocomplétion d'adresse** : taper 3+ caractères déclenche des suggestions (API adresse.data.gouv.fr), sélectionner une suggestion remplit rue/CP/ville/lat/lng
@@ -171,7 +174,6 @@ Cochez les cases au fur et à mesure de vos tests, et signalez-moi les bugs trou
 - [ ] Ajouter une étape fonctionne (clé générée automatiquement, pas de collision)
 - [ ] Supprimer une étape fonctionne
 - [ ] "Enregistrer" persiste bien en base (CRM_Parametres) et met à jour le Kanban immédiatement
-- [ ] Le champ "Masquer les clients convertis depuis (jours)" s'enregistre et impacte bien l'affichage Kanban
 
 ### Types de comptes
 - [ ] Renommer un type existant fonctionne
@@ -190,6 +192,12 @@ Cochez les cases au fur et à mesure de vos tests, et signalez-moi les bugs trou
 - [ ] Ajout d'un membre avec un **nouveau rôle** (option "+ Créer un nouveau rôle") fonctionne
 - [ ] Suppression d'un membre (Owner) : avertissement si le membre est assigné à des comptes/tâches
 - [ ] Les listes déroulantes "Responsable" partout dans l'app reflètent bien l'équipe à jour
+
+### Tags
+- [ ] Liste des tags modifiable (libellé, couleur), séparément de la table CRM_Tags (supprimée)
+- [ ] Ajouter un tag depuis Paramètres fonctionne (slug généré, pas de collision)
+- [ ] Supprimer un tag depuis Paramètres fonctionne
+- [ ] "Enregistrer" persiste bien en base (CRM_Parametres, clé `tags_list`) et synchronise la liste de choix native de la colonne `Tag` dans Grist
 
 ### Champ personnalisé
 - [ ] Ajouter un champ (Comptes/Contacts/Contrats/Tâches), types Texte/Nombre/Date/Case à cocher
@@ -216,4 +224,5 @@ Cochez les cases au fur et à mesure de vos tests, et signalez-moi les bugs trou
 | 1 | Pipeline (Kanban) — Création | Cliquer sur "+ Client"/"+ Prospect" créait immédiatement une fiche vide dans Grist. Fermer avec la croix (✕) ou "Annuler" ne la supprimait pas : la fiche fantôme restait en base. | Majeur | ✅ Corrigé |
 | 2 | Journal d'activité (CRM_JournalActivite) | Toutes les actions (création/modification/suppression de compte, déplacement Kanban, conversion en client, suppression RGPD contact) étaient journalisées, alors que seules les notes et les tâches doivent l'être. | Mineur (demande produit) | ✅ Corrigé |
 | 3 | Pipeline (Kanban) — Statut Client/Prospect | Le passage prospect → client ne fonctionnait que dans un sens (glisser vers "Contrat signé"). Aucun moyen de revenir en arrière automatiquement, et le réglage "masquer les clients depuis N jours" ne correspondait plus au besoin. | Mineur (demande produit) | ✅ Corrigé |
+| 4 | Fiche compte — Tags | Le champ Tag était en texte libre (valeurs incohérentes possibles) et la table CRM_Tags existait mais n'était jamais exploitée par le widget. Demande : passer Tag en choix unique géré depuis Paramètres, avec création à la volée depuis la fiche. | Mineur (demande produit) | ✅ Corrigé |
 | | | | | |

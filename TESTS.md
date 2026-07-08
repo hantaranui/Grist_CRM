@@ -10,7 +10,7 @@ npm test
 ```
 
 34 tests sur les fonctions utilitaires pures + tests d'intégration ajoutés au fil des
-corrections (voir ci-dessous), soit 70 tests au total, répartis sur 12 fichiers.
+corrections (voir ci-dessous), soit 77 tests au total, répartis sur 13 fichiers.
 
 ## Deux niveaux de test
 
@@ -191,6 +191,41 @@ fichier.
     prospect) à l'ouverture du formulaire de création.
   - `src/crud/comptes.test.js` — `Client_Depuis` renseigné à la création directe d'un client.
 - **Résultat** : ✅ 8 tests passent (5 + 2 + 1).
+
+### Tags : choix unique géré dans Paramètres + création à la volée
+
+- **Contexte** : demande produit — le champ Tag de la fiche compte était en texte libre
+  (valeurs incohérentes possibles selon la saisie), et la table `CRM_Tags` existait dans le
+  schéma mais n'était jamais lue par aucune vue du widget (donnée morte).
+- **Correction** :
+  - Retrait complet de `CRM_Tags` (`src/config/tables.js`, `src/state.js`, `src/data/load.js`,
+    `src/app.js`) ; migration `RemoveTable` pour les documents existants où elle a déjà été
+    créée (`src/data/schema.js`).
+  - Colonne `Tag` de `CRM_Comptes` passée en type `Choice` (comme `Prochaine_Action`
+    auparavant) — migration `ModifyColumn` idempotente pour les documents existants, les
+    valeurs texte déjà stockées restant valides.
+  - Nouvelle liste de tags personnalisable dans Paramètres (`getTagsList()`/`commitTagsList()`
+    dans `src/settings/settings-domain.js`, sur le modèle des "Types de comptes" — libellé et
+    couleur éditables, persistée dans `CRM_Parametres` sous la clé `tags_list`, synchronisée
+    sur la liste de choix native de la colonne `Tag`).
+  - Création à la volée depuis la fiche compte : le champ Tag est maintenant un `<select>`
+    avec une option "+ Créer un nouveau tag..." qui révèle un champ de saisie (même pattern
+    que la création de rôle équipe dans `src/crud/equipe.js`) ; `addTagValue()` est appelée
+    au moment d'Enregistrer (`src/crud/comptes.js`) si cette option est sélectionnée.
+- **Scénario de test** :
+  - `src/data/schema.test.js` — Tag créé en `Choice` sur un document neuf (pas de table
+    `CRM_Tags` créée) ; sur un document existant avec `CRM_Tags` peuplée et `Tag` en texte
+    libre, vérifie que la table est supprimée, la colonne convertie en `Choice`, et les
+    données déjà présentes conservées.
+  - `src/settings/settings-domain.test.js` (nouveau) — `addTagValue()` ajoute le tag à la
+    liste, le persiste dans `CRM_Parametres`, et évite les collisions de clé (slug) entre deux
+    tags de nom proche.
+  - `src/crud/comptes.test.js` — enregistrer une fiche avec "+ Créer un nouveau tag..." crée
+    le tag et l'assigne ; sans nom saisi, aucun tag n'est assigné (pas d'erreur bloquante).
+  - `src/modal/compte-modal.test.js` — le formulaire de création propose bien l'option
+    "+ Créer un nouveau tag..." avec le champ de saisie personnalisé masqué par défaut.
+- **Résultat** : ✅ 6 tests passent (2 dans schema.test.js + 2 dans settings-domain.test.js +
+  2 dans comptes.test.js) + 1 dans compte-modal.test.js.
 
 ---
 

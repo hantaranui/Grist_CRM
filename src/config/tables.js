@@ -11,7 +11,6 @@ export var COMMENTAIRES_TABLE = 'CRM_Commentaires';
 export var TACHES_TABLE = 'CRM_Taches';
 export var EQUIPE_TABLE = 'CRM_Equipe';
 export var CATEGORIES_TABLE = 'CRM_Categories';
-export var TAGS_TABLE = 'CRM_Tags';
 export var CONFIG_TABLE = 'CRM_Configuration';
 export var PARAMETRES_TABLE = 'CRM_Parametres';
 export var JOURNAL_TABLE = 'CRM_JournalActivite';

@@ -92,6 +92,39 @@ describe('saveCompteFromModal(null) — un client créé directement est "client
   });
 });
 
+describe('saveCompteFromModal(null) — création d’un nouveau tag depuis la fiche', () => {
+  beforeEach(() => {
+    globalThis.grist = createMockGrist({
+      CRM_Comptes: { columns: ['Nom', 'Type', 'Statut', 'Priorite', 'Cree_Le', 'Tag'], rows: [] }
+    });
+    openNewCompteModal('prospect');
+  });
+
+  it('crée le tag choisi ("+ Créer un nouveau tag...") et l’assigne à la fiche', async () => {
+    document.getElementById('compte-name').value = 'Prospect avec nouveau tag';
+    document.getElementById('compte-tag').value = '__new__';
+    document.getElementById('compte-tag-custom').value = 'Grand compte';
+    await saveCompteFromModal(null);
+
+    var rows = Array.from(globalThis.grist._tables.CRM_Comptes.rows.values());
+    expect(rows[0].Tag).toBe('grand_compte');
+
+    var paramRows = Array.from(globalThis.grist._tables.CRM_Parametres.rows.values());
+    var tagsSetting = paramRows.find(function(r) { return r.Cle === 'tags_list'; });
+    expect(JSON.parse(tagsSetting.Valeur).some(function(t) { return t.key === 'grand_compte' && t.label === 'Grand compte'; })).toBe(true);
+  });
+
+  it('n’assigne aucun tag si "Créer un nouveau tag" est choisi sans saisir de nom', async () => {
+    document.getElementById('compte-name').value = 'Prospect sans tag';
+    document.getElementById('compte-tag').value = '__new__';
+    document.getElementById('compte-tag-custom').value = '   ';
+    await saveCompteFromModal(null);
+
+    var rows = Array.from(globalThis.grist._tables.CRM_Comptes.rows.values());
+    expect(rows[0].Tag).toBe('');
+  });
+});
+
 describe('saveCompteFromModal(id) — mise à jour d’une fiche existante', () => {
   beforeEach(async () => {
     globalThis.grist = createMockGrist({

@@ -11,7 +11,7 @@ import {
   getPrimaryContact, getContactsForCompte, getContractsForCompte,
   getCommentsForCompte, getTasksForCompte
 } from '../data/relations.js';
-import { showToast, t, getKanbanStatuses, openNewCompteModal, showConfirmModal, closeModal, clearEditModalDraft } from '../app.js';
+import { showToast, t, getKanbanStatuses, openNewCompteModal, showConfirmModal, closeModal, clearEditModalDraft, addTagValue } from '../app.js';
 
 // N'écrit rien dans Grist : ouvre juste le formulaire de saisie. La fiche n'est créée
 // qu'au clic sur "Enregistrer" (cf. saveCompteFromModal) — fermer/annuler ne laisse donc
@@ -38,7 +38,17 @@ export async function saveCompteFromModal(compteId) {
   setField(record, 'comptes', 'nextActionDate', toEpoch(getVal('compte-next-action-date', '')));
   setField(record, 'comptes', 'relanceDate', toEpoch(getVal('compte-relance-date', '')));
   setField(record, 'comptes', 'category', getVal('compte-category', ''));
-  setField(record, 'comptes', 'tag', getVal('compte-tag', ''));
+  var tagValue = getVal('compte-tag', '');
+  if (tagValue === '__new__') {
+    var newTagLabel = getVal('compte-tag-custom', '').trim();
+    if (newTagLabel) {
+      var newTag = await addTagValue(newTagLabel);
+      tagValue = newTag.key;
+    } else {
+      tagValue = '';
+    }
+  }
+  setField(record, 'comptes', 'tag', tagValue);
   setField(record, 'comptes', 'description', getVal('compte-description', ''));
   setField(record, 'comptes', 'website', getVal('compte-website', ''));
   setField(record, 'comptes', 'addressStreet', getVal('compte-address-street', ''));

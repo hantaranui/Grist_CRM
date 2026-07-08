@@ -19,3 +19,18 @@ describe('openNewCompteModal — statut par défaut selon le type', () => {
     expect(document.getElementById('compte-status').value).toBe('nouveau');
   });
 });
+
+describe('openNewCompteModal — champ Tag (choix unique + création à la volée)', () => {
+  beforeEach(() => {
+    globalThis.grist = createMockGrist({});
+  });
+
+  it('propose l’option "+ Créer un nouveau tag..." et masque le champ personnalisé par défaut', () => {
+    openNewCompteModal('prospect');
+    var select = document.getElementById('compte-tag');
+    var customInput = document.getElementById('compte-tag-custom');
+    var options = Array.from(select.options).map(function(o) { return o.value; });
+    expect(options).toContain('__new__');
+    expect(customInput.classList.contains('hidden')).toBe(true);
+  });
+});

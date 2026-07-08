@@ -1,7 +1,8 @@
 // Faux `window.grist` en mémoire pour les tests d'intégration : simule le sous-ensemble
 // de grist.docApi réellement utilisé par le widget (fetchTable/applyUserActions/listTables),
 // sans navigateur ni document Grist réel. Couvre les verbes d'action présents dans le code :
-// AddTable, AddColumn, RemoveColumn, ModifyColumn, AddRecord, BulkAddRecord, UpdateRecord, RemoveRecord.
+// AddTable, RemoveTable, AddColumn, RemoveColumn, ModifyColumn, AddRecord, BulkAddRecord,
+// UpdateRecord, RemoveRecord.
 
 function ensureTable(tables, name) {
   if (!tables[name]) tables[name] = { columns: [], columnTypes: {}, rows: new Map(), nextId: 1 };
@@ -33,6 +34,10 @@ function applyOne(tables, action) {
       var t2 = ensureTable(tables, action[1]);
       if (t2.columns.indexOf(action[2]) === -1) t2.columns.push(action[2]);
       if (action[3] && action[3].type) t2.columnTypes[action[2]] = action[3].type;
+      return null;
+    }
+    case 'RemoveTable': {
+      delete tables[action[1]];
       return null;
     }
     case 'RemoveColumn': {

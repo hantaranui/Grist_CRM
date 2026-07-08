@@ -13,7 +13,6 @@ export var equipe = [];
 export var crmComments = [];
 export var crmTasks = [];
 export var categories = [];
-export var tags = [];
 export var activityLog = [];
 
 export var currentFilterType = null;       // null | 'client' | 'prospect' | 'ancien'

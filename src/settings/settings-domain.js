@@ -383,6 +383,111 @@ export async function commitKanbanStatuses() {
   refreshAllViews();
 }
 
+// --- TAGS (liste de choix personnalisable pour CRM_Comptes.Tag — gérée dans Paramètres,
+// et complétable à la volée depuis la fiche compte, cf. addTagValue()) ---
+
+var defaultTagsList = [];
+var customTagsList = null;
+
+export function getTagsList() {
+  return customTagsList || defaultTagsList;
+}
+export function getTagLabel(key) {
+  if (!key) return '';
+  var found = getTagsList().find(function(tg) { return tg.key === key; });
+  return found ? found.label : key;
+}
+async function saveTagsList() {
+  await saveSetting('tags_list', JSON.stringify(customTagsList));
+}
+
+// Ajoute un tag à la volée (depuis la fiche compte) et le sauvegarde immédiatement —
+// contrairement aux autres listes de Paramètres, il n'y a pas de brouillon ici car
+// l'ajout se fait en dehors de l'écran Paramètres.
+export async function addTagValue(label) {
+  var list = getTagsList().slice();
+  var slug = slugifyTypeKey(label);
+  var existingKeys = list.map(function(tg) { return tg.key; });
+  var finalKey = slug, n = 2;
+  while (existingKeys.indexOf(finalKey) !== -1) { finalKey = slug + '_' + n; n++; }
+  var newTag = { key: finalKey, label: label, color: '#CCCCCC' };
+  list.push(newTag);
+  customTagsList = list;
+  await saveTagsList();
+  await syncChoiceColumnOptions(COMPTES_TABLE, getColumnName('comptes', 'tag'), customTagsList);
+  return newTag;
+}
+
+// draft pour l'éditeur dans Paramètres
+var draftTagsList = null;
+
+function renderTagsList() {
+  var list = draftTagsList || getTagsList();
+  var html = '';
+  if (!list.length) html += '<div class="empty-state">' + (currentLang === 'fr' ? 'Aucun tag' : 'No tag') + '</div>';
+  list.forEach(function(tg, idx) {
+    html += '<div class="kanban-status-edit-row">';
+    html += '<input type="color" value="' + (tg.color || '#CCCCCC') + '" title="' + (currentLang === 'fr' ? 'Couleur du badge' : 'Badge color') + '" onchange="updateTagDraftColor(' + idx + ', this.value)">';
+    html += '<input type="text" value="' + sanitize(tg.label) + '" oninput="updateTagDraftLabel(' + idx + ', this.value)">';
+    html += '<button class="btn-icon" title="' + (currentLang === 'fr' ? 'Supprimer' : 'Delete') + '" onclick="removeTagDraft(' + idx + ')">🗑️</button>';
+    html += '</div>';
+  });
+  html += '<div class="kanban-status-edit-row">';
+  html += '<input type="text" id="new-tag-name" placeholder="' + (currentLang === 'fr' ? 'Nom du nouveau tag' : 'New tag name') + '" style="flex:1;">';
+  html += '</div>';
+  return html;
+}
+
+export function updateTagDraftLabel(idx, val) {
+  if (!draftTagsList) draftTagsList = JSON.parse(JSON.stringify(getTagsList()));
+  draftTagsList[idx].label = val;
+}
+
+export function updateTagDraftColor(idx, val) {
+  if (!draftTagsList) draftTagsList = JSON.parse(JSON.stringify(getTagsList()));
+  draftTagsList[idx].color = val;
+}
+
+export function addTagDraft() {
+  if (!draftTagsList) draftTagsList = JSON.parse(JSON.stringify(getTagsList()));
+  var label = getVal('new-tag-name', '').trim();
+  if (!label) {
+    showToast(currentLang === 'fr' ? 'Indiquez un nom de tag avant d’ajouter' : 'Enter a tag name before adding', 'error');
+    return;
+  }
+  var slug = slugifyTypeKey(label);
+  var existingKeys = draftTagsList.map(function(tg) { return tg.key; });
+  var finalKey = slug, n = 2;
+  while (existingKeys.indexOf(finalKey) !== -1) { finalKey = slug + '_' + n; n++; }
+  draftTagsList.push({ key: finalKey, label: label, color: '#CCCCCC' });
+  commitTagsList();
+}
+
+export function removeTagDraft(idx) {
+  if (!draftTagsList) draftTagsList = JSON.parse(JSON.stringify(getTagsList()));
+  draftTagsList.splice(idx, 1);
+  document.getElementById('tags-list').innerHTML = renderTagsList();
+}
+
+export async function commitTagsList() {
+  if (!draftTagsList) return;
+  var previousTags = customTagsList;
+  customTagsList = draftTagsList;
+  draftTagsList = null;
+  try {
+    await saveTagsList();
+  } catch (e) {
+    customTagsList = previousTags;
+    console.error('[CRM] Échec sauvegarde des tags :', e);
+    showToast((currentLang === 'fr' ? 'Échec de l’enregistrement : ' : 'Save failed: ') + e.message, 'error', 8000);
+    return;
+  }
+  var listEl = document.getElementById('tags-list');
+  if (listEl) listEl.innerHTML = renderTagsList();
+  await syncChoiceColumnOptions(COMPTES_TABLE, getColumnName('comptes', 'tag'), customTagsList);
+  showToast(currentLang === 'fr' ? 'Tags enregistrés' : 'Tags saved', 'success');
+}
+
 // --- EQUIPE ROLES (single-select avec création de rôles à la volée) ---
 
 var defaultEquipeRoles = ['Commercial', 'Manager', 'Support', 'Direction'];
@@ -443,6 +548,9 @@ export async function loadSettings() {
     if (_settingsCache.account_types) {
       try { customAccountTypes = JSON.parse(_settingsCache.account_types.value); } catch (e) {}
     }
+    if (_settingsCache.tags_list) {
+      try { customTagsList = JSON.parse(_settingsCache.tags_list.value); } catch (e) {}
+    }
     if (_settingsCache.next_actions_prospect) {
       try { customNextActionsProspect = JSON.parse(_settingsCache.next_actions_prospect.value); } catch (e) {}
     }
@@ -455,6 +563,7 @@ export async function loadSettings() {
     syncChoiceColumnOptions(COMPTES_TABLE, getColumnName('comptes', 'type'), getAccountTypes());
     syncChoiceColumnOptions(COMPTES_TABLE, getColumnName('comptes', 'status'), getKanbanStatuses());
     syncChoiceColumnOptions(COMPTES_TABLE, getColumnName('comptes', 'nextAction'), getAllNextActionsMerged());
+    syncChoiceColumnOptions(COMPTES_TABLE, getColumnName('comptes', 'tag'), getTagsList());
     if (_settingsCache.equipe_roles) {
       try { customEquipeRoles = JSON.parse(_settingsCache.equipe_roles.value); } catch (e) {}
     }
@@ -511,6 +620,18 @@ export function renderSettingsView() {
   html += '</div>';
 
   html += '</div>'; // fin .settings-row-2col
+
+  // Bloc 2bis — Tags
+  if (!draftTagsList) draftTagsList = JSON.parse(JSON.stringify(getTagsList()));
+  html += '<div class="settings-section" style="margin-bottom:14px;">';
+  html += '<h3>' + (currentLang === 'fr' ? 'Tags' : 'Tags') + '</h3>';
+  html += '<p class="settings-hint">' + (currentLang === 'fr'
+    ? 'Liste des tags disponibles sur une fiche compte (choix unique). Peuvent aussi être créés directement depuis la fiche.'
+    : 'Available tags on an account record (single choice). Can also be created directly from the record.') + '</p>';
+  html += '<div id="tags-list">' + renderTagsList() + '</div>';
+  html += '<button class="btn btn-secondary" onclick="addTagDraft()">+ ' + (currentLang === 'fr' ? 'Ajouter un tag' : 'Add a tag') + '</button>';
+  html += '<button class="btn btn-primary" style="margin-left:8px;" onclick="commitTagsList()">' + t('save') + '</button>';
+  html += '</div>';
 
   html += '<div class="settings-row-2col">';
 

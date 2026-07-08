@@ -3,7 +3,7 @@
 
 import {
   COMPTES_TABLE, CONTACTS_TABLE, CONTRATS_TABLE, COMMENTAIRES_TABLE, TACHES_TABLE, EQUIPE_TABLE,
-  CATEGORIES_TABLE, TAGS_TABLE, CONFIG_TABLE, PARAMETRES_TABLE, JOURNAL_TABLE,
+  CATEGORIES_TABLE, CONFIG_TABLE, PARAMETRES_TABLE, JOURNAL_TABLE,
   DEFAULT_COMPTES_TABLE, DEFAULT_CONTACTS_TABLE, DEFAULT_CONTRATS_TABLE, DEFAULT_EQUIPE_TABLE
 } from '../config/tables.js';
 import { loadColumnMapping } from '../config/column-mapping.js';
@@ -67,7 +67,7 @@ export async function ensureTables() {
           { id: 'Date_Prochaine_Action', type: 'Date' },
           { id: 'Date_Relance', type: 'Date' },
           { id: 'Categorie', type: 'Text' },
-          { id: 'Tag', type: 'Text' },
+          { id: 'Tag', type: 'Choice', widgetOptions: JSON.stringify({ choices: [] }) },
           { id: 'Description', type: 'Text' },
           { id: 'Site_Web', type: 'Text' },
           { id: 'Adresse_Rue', type: 'Text' },
@@ -141,22 +141,13 @@ export async function ensureTables() {
       ]);
     }
 
-    // --- CRM_Categories / CRM_Tags (filtres transverses, optionnels) ---
+    // --- CRM_Categories (filtre transverse, optionnel) ---
     if (existingTables.indexOf(CATEGORIES_TABLE) === -1) {
       await grist.docApi.applyUserActions([
         ['AddTable', CATEGORIES_TABLE, [
           { id: 'Nom', type: 'Text' },
           { id: 'Couleur', type: 'Text' },
           { id: 'Ordre', type: 'Int' }
-        ]]
-      ]);
-    }
-
-    if (existingTables.indexOf(TAGS_TABLE) === -1) {
-      await grist.docApi.applyUserActions([
-        ['AddTable', TAGS_TABLE, [
-          { id: 'Nom', type: 'Text' },
-          { id: 'Couleur', type: 'Text' }
         ]]
       ]);
     }
@@ -362,6 +353,29 @@ export async function ensureTables() {
       ]);
     } catch (e) {
       console.error('[CRM] Migration Prochaine_Action (Choix) ignorée :', e.message);
+    }
+
+    // Migration : Tag était en Texte libre, passe en Choix unique (la liste des valeurs est
+    // désormais gérée dans Paramètres — cf. getTagsList() dans settings-domain.js) ; les
+    // valeurs déjà stockées restent valides dans les deux cas.
+    try {
+      await grist.docApi.applyUserActions([
+        ['ModifyColumn', COMPTES_TABLE, 'Tag', { type: 'Choice' }]
+      ]);
+    } catch (e) {
+      console.error('[CRM] Migration Tag (Choix) ignorée :', e.message);
+    }
+
+    // Migration : la table CRM_Tags (jamais exploitée par le widget) est retirée au profit
+    // de la liste de choix gérée dans Paramètres, sur la colonne Tag elle-même.
+    try {
+      var tablesForTagsCleanup = await grist.docApi.listTables();
+      if (tablesForTagsCleanup.indexOf('CRM_Tags') !== -1) {
+        await grist.docApi.applyUserActions([['RemoveTable', 'CRM_Tags']]);
+        console.log('[CRM] Table CRM_Tags supprimée (remplacée par la liste de choix Tag)');
+      }
+    } catch (e) {
+      console.error('[CRM] Suppression de CRM_Tags ignorée :', e.message);
     }
 
     // Le toast ne doit apparaître que si des tables ont réellement été créées

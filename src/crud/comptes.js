@@ -20,7 +20,6 @@ export async function createCompte(initialType) {
   setField(record, 'comptes', 'status', getKanbanStatuses()[0].key);
   setField(record, 'comptes', 'priority', 'medium');
   setField(record, 'comptes', 'createdAt', Math.floor(Date.now() / 1000));
-  record.Email_Status = 'brouillon';
 
   try {
     var res = await grist.docApi.applyUserActions([['AddRecord', COMPTES_TABLE, null, record]]);

@@ -80,7 +80,6 @@ export async function loadAllData() {
           Address_Street: compteData[addressStreetCol] ? compteData[addressStreetCol][i] : '',
           Address_Zip: compteData[addressZipCol] ? compteData[addressZipCol][i] : '',
           Address_City: compteData[addressCityCol] ? compteData[addressCityCol][i] : '',
-          Email_Status: compteData.Email_Status ? compteData.Email_Status[i] : 'brouillon',
           Client_Depuis: compteData.Client_Depuis ? compteData.Client_Depuis[i] : null,
           Address_Lat: compteData.Adresse_Lat ? compteData.Adresse_Lat[i] : null,
           Address_Lng: compteData.Adresse_Lng ? compteData.Adresse_Lng[i] : null,

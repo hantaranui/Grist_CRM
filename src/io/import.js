@@ -54,7 +54,6 @@ async function importComptesRows(rows) {
     if (amountIdx !== -1) setField(rec, 'comptes', 'amount', parseFloat(row[amountIdx]) || 0);
     if (catIdx !== -1) setField(rec, 'comptes', 'category', row[catIdx]);
     setField(rec, 'comptes', 'createdAt', Math.floor(Date.now() / 1000));
-    rec.Email_Status = 'brouillon';
     records.push(rec);
   }
 

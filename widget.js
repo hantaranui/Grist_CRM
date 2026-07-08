@@ -66,11 +66,6 @@
   function slugifyTypeKey(label) {
     return (label || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "type";
   }
-  function fillTemplate(str, vars) {
-    return (str || "").replace(/\{(\w+)\}/g, function(match, key) {
-      return vars.hasOwnProperty(key) ? vars[key] || "" : match;
-    });
-  }
 
   // src/utils/geo.js
   var DEPARTEMENTS_FR = {
@@ -233,15 +228,6 @@
   var isEditor = false;
   var currentUserEmail = "";
   var currentTab = "kanban";
-  var selectedCompteIds = [];
-  function clearSelectedComptes() {
-    selectedCompteIds.length = 0;
-  }
-  function deselectComptes(idsToRemove) {
-    for (var i = selectedCompteIds.length - 1; i >= 0; i--) {
-      if (idsToRemove.indexOf(selectedCompteIds[i]) !== -1) selectedCompteIds.splice(i, 1);
-    }
-  }
   function setRole(owner, editor) {
     isOwner = owner;
     isEditor = editor;
@@ -374,234 +360,6 @@
     record[col] = value;
   }
 
-  // src/data/load.js
-  async function loadAllData() {
-    await loadColumnMapping();
-    try {
-      var equipeData = await grist.docApi.fetchTable(EQUIPE_TABLE);
-      equipe.length = 0;
-      if (equipeData && equipeData.id) {
-        var eNameCol = getColumnName("equipe", "name");
-        var eEmailCol = getColumnName("equipe", "email");
-        var eRoleCol = getColumnName("equipe", "role");
-        for (var z = 0; z < equipeData.id.length; z++) {
-          equipe.push({
-            id: equipeData.id[z],
-            Nom: equipeData[eNameCol] ? equipeData[eNameCol][z] : "",
-            Email: equipeData[eEmailCol] ? equipeData[eEmailCol][z] : "",
-            Role: equipeData[eRoleCol] ? equipeData[eRoleCol][z] : ""
-          });
-        }
-      }
-    } catch (e) {
-      equipe.length = 0;
-    }
-    try {
-      var compteData = await grist.docApi.fetchTable(COMPTES_TABLE);
-      comptes.length = 0;
-      if (compteData && compteData.id) {
-        var nameCol = getColumnName("comptes", "name");
-        var typeCol = getColumnName("comptes", "type");
-        var statusCol = getColumnName("comptes", "status");
-        var priorityCol = getColumnName("comptes", "priority");
-        var responsibleCol = getColumnName("comptes", "responsible");
-        var amountCol = getColumnName("comptes", "amount");
-        var contractsTotalCol = getColumnName("comptes", "contractsTotal");
-        var nextActionCol = getColumnName("comptes", "nextAction");
-        var nextActionDateCol = getColumnName("comptes", "nextActionDate");
-        var relanceDateCol = getColumnName("comptes", "relanceDate");
-        var categoryCol = getColumnName("comptes", "category");
-        var tagCol = getColumnName("comptes", "tag");
-        var descCol = getColumnName("comptes", "description");
-        var createdAtCol = getColumnName("comptes", "createdAt");
-        var websiteCol = getColumnName("comptes", "website");
-        var addressStreetCol = getColumnName("comptes", "addressStreet");
-        var addressZipCol = getColumnName("comptes", "addressZip");
-        var addressCityCol = getColumnName("comptes", "addressCity");
-        for (var i = 0; i < compteData.id.length; i++) {
-          comptes.push({
-            id: compteData.id[i],
-            Name: compteData[nameCol] ? compteData[nameCol][i] : "",
-            Type: compteData[typeCol] ? compteData[typeCol][i] : "prospect",
-            Status: compteData[statusCol] ? compteData[statusCol][i] : "premier_contact",
-            Priority: compteData[priorityCol] ? compteData[priorityCol][i] : "medium",
-            Responsible: compteData[responsibleCol] ? compteData[responsibleCol][i] : 0,
-            Amount: compteData[amountCol] ? compteData[amountCol][i] : 0,
-            Contracts_Total: compteData[contractsTotalCol] ? compteData[contractsTotalCol][i] : 0,
-            Next_Action: compteData[nextActionCol] ? compteData[nextActionCol][i] : "",
-            Next_Action_Date: compteData[nextActionDateCol] ? compteData[nextActionDateCol][i] : null,
-            Relance_Date: compteData[relanceDateCol] ? compteData[relanceDateCol][i] : null,
-            Category: compteData[categoryCol] ? compteData[categoryCol][i] : "",
-            Tag: compteData[tagCol] ? compteData[tagCol][i] : "",
-            Description: compteData[descCol] ? compteData[descCol][i] : "",
-            Created_At: compteData[createdAtCol] ? compteData[createdAtCol][i] : null,
-            Website: compteData[websiteCol] ? compteData[websiteCol][i] : "",
-            Address_Street: compteData[addressStreetCol] ? compteData[addressStreetCol][i] : "",
-            Address_Zip: compteData[addressZipCol] ? compteData[addressZipCol][i] : "",
-            Address_City: compteData[addressCityCol] ? compteData[addressCityCol][i] : "",
-            Email_Status: compteData.Email_Status ? compteData.Email_Status[i] : "brouillon",
-            Client_Depuis: compteData.Client_Depuis ? compteData.Client_Depuis[i] : null,
-            Address_Lat: compteData.Adresse_Lat ? compteData.Adresse_Lat[i] : null,
-            Address_Lng: compteData.Adresse_Lng ? compteData.Adresse_Lng[i] : null,
-            Departement: compteData.Departement ? compteData.Departement[i] : ""
-          });
-        }
-      }
-    } catch (e) {
-      console.warn("[CRM] Could not load comptes:", e);
-      comptes.length = 0;
-    }
-    try {
-      var contactData = await grist.docApi.fetchTable(CONTACTS_TABLE);
-      contacts.length = 0;
-      if (contactData && contactData.id) {
-        var cNameCol = getColumnName("contacts", "name");
-        var cEmailCol = getColumnName("contacts", "email");
-        var cPhoneCol = getColumnName("contacts", "phone");
-        var cRoleCol = getColumnName("contacts", "role");
-        var cPrimaryCol = getColumnName("contacts", "isPrimary");
-        var cConsentCol = getColumnName("contacts", "consent");
-        var cConsentDateCol = getColumnName("contacts", "consentDate");
-        for (var j = 0; j < contactData.id.length; j++) {
-          contacts.push({
-            id: contactData.id[j],
-            Compte_Id: contactData.Compte_Id ? contactData.Compte_Id[j] : null,
-            Name: contactData[cNameCol] ? contactData[cNameCol][j] : "",
-            Email: contactData[cEmailCol] ? contactData[cEmailCol][j] : "",
-            Phone: contactData[cPhoneCol] ? contactData[cPhoneCol][j] : "",
-            Role: contactData[cRoleCol] ? contactData[cRoleCol][j] : "",
-            Is_Primary: contactData[cPrimaryCol] ? !!contactData[cPrimaryCol][j] : false,
-            RGPD_Consent: contactData[cConsentCol] ? !!contactData[cConsentCol][j] : false,
-            RGPD_Consent_Date: contactData[cConsentDateCol] ? contactData[cConsentDateCol][j] : null
-          });
-        }
-      }
-    } catch (e) {
-      contacts.length = 0;
-    }
-    try {
-      var contractData = await grist.docApi.fetchTable(CONTRATS_TABLE);
-      contracts.length = 0;
-      if (contractData && contractData.id) {
-        var lLabelCol = getColumnName("contrats", "label");
-        var lAmountCol = getColumnName("contrats", "amount");
-        var lStatusCol = getColumnName("contrats", "status");
-        var lStartCol = getColumnName("contrats", "startDate");
-        var lEndCol = getColumnName("contrats", "endDate");
-        for (var k = 0; k < contractData.id.length; k++) {
-          contracts.push({
-            id: contractData.id[k],
-            Compte_Id: contractData.Compte_Id ? contractData.Compte_Id[k] : null,
-            Label: contractData[lLabelCol] ? contractData[lLabelCol][k] : "",
-            Amount: contractData[lAmountCol] ? contractData[lAmountCol][k] : 0,
-            Status: contractData[lStatusCol] ? contractData[lStatusCol][k] : "en_cours",
-            Start_Date: contractData[lStartCol] ? contractData[lStartCol][k] : null,
-            End_Date: contractData[lEndCol] ? contractData[lEndCol][k] : null,
-            Fichier_Nom: contractData.Fichier_Nom ? contractData.Fichier_Nom[k] : "",
-            Fichier_Type: contractData.Fichier_Type ? contractData.Fichier_Type[k] : "",
-            Fichier_Data: contractData.Fichier_Data ? contractData.Fichier_Data[k] : ""
-          });
-        }
-      }
-    } catch (e) {
-      contracts.length = 0;
-    }
-    try {
-      var commentData = await grist.docApi.fetchTable(COMMENTAIRES_TABLE);
-      crmComments.length = 0;
-      if (commentData && commentData.id) {
-        for (var m = 0; m < commentData.id.length; m++) {
-          crmComments.push({
-            id: commentData.id[m],
-            Compte_Id: commentData.Compte_Id ? commentData.Compte_Id[m] : null,
-            Author: commentData.Auteur ? commentData.Auteur[m] : "",
-            Content: commentData.Contenu ? commentData.Contenu[m] : "",
-            Created_At: commentData.Cree_Le ? commentData.Cree_Le[m] : null
-          });
-        }
-      }
-    } catch (e) {
-      crmComments.length = 0;
-    }
-    try {
-      var taskData = await grist.docApi.fetchTable(TACHES_TABLE);
-      crmTasks.length = 0;
-      if (taskData && taskData.id) {
-        for (var n = 0; n < taskData.id.length; n++) {
-          crmTasks.push({
-            id: taskData.id[n],
-            Compte_Id: taskData.Compte_Id ? taskData.Compte_Id[n] : null,
-            Title: taskData.Titre ? taskData.Titre[n] : "",
-            Status: taskData.Statut ? taskData.Statut[n] : "a_faire",
-            Due_Date: taskData.Date_Echeance ? taskData.Date_Echeance[n] : null,
-            Assignee: taskData.Assigne_A ? taskData.Assigne_A[n] : 0,
-            Created_At: taskData.Cree_Le ? taskData.Cree_Le[n] : null
-          });
-        }
-      }
-    } catch (e) {
-      crmTasks.length = 0;
-    }
-    try {
-      var catData = await grist.docApi.fetchTable(CATEGORIES_TABLE);
-      categories.length = 0;
-      if (catData && catData.id) {
-        for (var p = 0; p < catData.id.length; p++) {
-          categories.push({ id: catData.id[p], Name: catData.Nom ? catData.Nom[p] : "", Color: catData.Couleur ? catData.Couleur[p] : "", Order: catData.Ordre ? catData.Ordre[p] : 0 });
-        }
-      }
-    } catch (e) {
-      categories.length = 0;
-    }
-    try {
-      var tagData = await grist.docApi.fetchTable(TAGS_TABLE);
-      tags.length = 0;
-      if (tagData && tagData.id) {
-        for (var q = 0; q < tagData.id.length; q++) {
-          tags.push({ id: tagData.id[q], Name: tagData.Nom ? tagData.Nom[q] : "", Color: tagData.Couleur ? tagData.Couleur[q] : "" });
-        }
-      }
-    } catch (e) {
-      tags.length = 0;
-    }
-    try {
-      var logData = await grist.docApi.fetchTable(JOURNAL_TABLE);
-      activityLog.length = 0;
-      if (logData && logData.id) {
-        for (var r = 0; r < logData.id.length; r++) {
-          activityLog.push({
-            id: logData.id[r],
-            Timestamp: logData.Horodatage ? logData.Horodatage[r] : null,
-            User_Email: logData.Email_Utilisateur ? logData.Email_Utilisateur[r] : "",
-            Action: logData.Action ? logData.Action[r] : "",
-            Compte_Id: logData.Compte_Id ? logData.Compte_Id[r] : null,
-            Compte_Name: logData.Nom_Compte ? logData.Nom_Compte[r] : "",
-            Details: logData.Details ? logData.Details[r] : ""
-          });
-        }
-      }
-    } catch (e) {
-      activityLog.length = 0;
-    }
-    refreshAllViews();
-  }
-  async function logActivity(action, compteId, compteName, details) {
-    try {
-      await grist.docApi.applyUserActions([
-        ["AddRecord", JOURNAL_TABLE, null, {
-          Horodatage: Math.floor(Date.now() / 1e3),
-          Email_Utilisateur: currentUserEmail || "",
-          Action: action,
-          Compte_Id: compteId || 0,
-          Nom_Compte: compteName || "",
-          Details: details || ""
-        }]
-      ]);
-    } catch (e) {
-      console.log("[CRM] logActivity ignor\xE9 :", e.message);
-    }
-  }
-
   // src/data/schema.js
   async function syncChoiceColumnOptions(tableName, columnName, items) {
     try {
@@ -617,50 +375,6 @@
       ]);
     } catch (e) {
       console.error("[CRM] \xC9chec synchronisation des choix pour " + tableName + "." + columnName + " :", e.message);
-    }
-  }
-  async function migrateEmailQueueColumns() {
-    var result = { added: [], failed: [], alreadyPresent: [] };
-    var fields = ["Email_Status", "Email_Sujet", "Email_Corps", "Email_Destinataire"];
-    try {
-      var compteColsEmail = Object.keys(await grist.docApi.fetchTable(COMPTES_TABLE));
-      console.log("[CRM] Colonnes " + COMPTES_TABLE + " existantes :", compteColsEmail);
-      for (var i = 0; i < fields.length; i++) {
-        var field = fields[i];
-        if (compteColsEmail.indexOf(field) !== -1) {
-          result.alreadyPresent.push(field);
-          continue;
-        }
-        try {
-          await grist.docApi.applyUserActions([["AddColumn", COMPTES_TABLE, field, { type: "Text" }]]);
-          console.log("[CRM] " + field + " ajout\xE9 \xE0 " + COMPTES_TABLE);
-          result.added.push(field);
-        } catch (eField) {
-          console.error("[CRM] \xC9chec ajout " + field + " :", eField.message);
-          result.failed.push({ field, error: eField.message });
-        }
-      }
-    } catch (e) {
-      console.error("[CRM] Migration file d\u2019attente email ignor\xE9e (fetchTable a \xE9chou\xE9) :", e.message);
-      result.failed.push({ field: "fetchTable", error: e.message });
-    }
-    return result;
-  }
-  async function retryEmailQueueMigration() {
-    var result = await migrateEmailQueueColumns();
-    if (result.failed.length > 0) {
-      showToast(
-        "\xC9chec pour : " + result.failed.map(function(f) {
-          return f.field + " (" + f.error + ")";
-        }).join(", "),
-        "error",
-        8e3
-      );
-    } else if (result.added.length > 0) {
-      showToast("Colonnes ajout\xE9es : " + result.added.join(", "), "success");
-      await loadAllData();
-    } else {
-      showToast("Toutes les colonnes existent d\xE9j\xE0.", "info");
     }
   }
   async function ensureTables() {
@@ -705,10 +419,6 @@
             { id: "Adresse_Lng", type: "Numeric" },
             { id: "Departement", type: "Text" },
             { id: "Cree_Le", type: "Date" },
-            { id: "Email_Status", type: "Text" },
-            { id: "Email_Sujet", type: "Text" },
-            { id: "Email_Corps", type: "Text" },
-            { id: "Email_Destinataire", type: "Text" },
             { id: "Client_Depuis", type: "Date" }
           ]]
         ]);
@@ -892,7 +602,33 @@
       } catch (e) {
         console.log("[CRM] Migration Site_Web/Adresse ignor\xE9e :", e.message);
       }
-      await migrateEmailQueueColumns();
+      try {
+        var compteColsEmailCleanup = Object.keys(await grist.docApi.fetchTable(COMPTES_TABLE));
+        var emailColsToRemove = ["Email_Status", "Email_Sujet", "Email_Corps", "Email_Destinataire"];
+        for (var ec = 0; ec < emailColsToRemove.length; ec++) {
+          if (compteColsEmailCleanup.indexOf(emailColsToRemove[ec]) !== -1) {
+            await grist.docApi.applyUserActions([["RemoveColumn", COMPTES_TABLE, emailColsToRemove[ec]]]);
+            console.log("[CRM] " + emailColsToRemove[ec] + " supprim\xE9e de " + COMPTES_TABLE);
+          }
+        }
+      } catch (e) {
+        console.error("[CRM] Nettoyage colonnes email ignor\xE9 :", e.message);
+      }
+      try {
+        var paramsDataCleanup = await grist.docApi.fetchTable(PARAMETRES_TABLE);
+        if (paramsDataCleanup && paramsDataCleanup.id) {
+          var obsoleteSettingKeys = ["webhook_url", "email_templates"];
+          var removeSettingActions = [];
+          for (var ps = 0; ps < paramsDataCleanup.id.length; ps++) {
+            if (obsoleteSettingKeys.indexOf(paramsDataCleanup.Cle[ps]) !== -1) {
+              removeSettingActions.push(["RemoveRecord", PARAMETRES_TABLE, paramsDataCleanup.id[ps]]);
+            }
+          }
+          if (removeSettingActions.length) await grist.docApi.applyUserActions(removeSettingActions);
+        }
+      } catch (e) {
+        console.error("[CRM] Nettoyage r\xE9glages email ignor\xE9 :", e.message);
+      }
       try {
         var compteColsClient = Object.keys(await grist.docApi.fetchTable(COMPTES_TABLE));
         if (compteColsClient.indexOf("Client_Depuis") === -1) {
@@ -939,6 +675,233 @@
       }
     } catch (e) {
       console.error("[CRM] Error ensuring tables:", e);
+    }
+  }
+
+  // src/data/load.js
+  async function loadAllData() {
+    await loadColumnMapping();
+    try {
+      var equipeData = await grist.docApi.fetchTable(EQUIPE_TABLE);
+      equipe.length = 0;
+      if (equipeData && equipeData.id) {
+        var eNameCol = getColumnName("equipe", "name");
+        var eEmailCol = getColumnName("equipe", "email");
+        var eRoleCol = getColumnName("equipe", "role");
+        for (var z = 0; z < equipeData.id.length; z++) {
+          equipe.push({
+            id: equipeData.id[z],
+            Nom: equipeData[eNameCol] ? equipeData[eNameCol][z] : "",
+            Email: equipeData[eEmailCol] ? equipeData[eEmailCol][z] : "",
+            Role: equipeData[eRoleCol] ? equipeData[eRoleCol][z] : ""
+          });
+        }
+      }
+    } catch (e) {
+      equipe.length = 0;
+    }
+    try {
+      var compteData = await grist.docApi.fetchTable(COMPTES_TABLE);
+      comptes.length = 0;
+      if (compteData && compteData.id) {
+        var nameCol = getColumnName("comptes", "name");
+        var typeCol = getColumnName("comptes", "type");
+        var statusCol = getColumnName("comptes", "status");
+        var priorityCol = getColumnName("comptes", "priority");
+        var responsibleCol = getColumnName("comptes", "responsible");
+        var amountCol = getColumnName("comptes", "amount");
+        var contractsTotalCol = getColumnName("comptes", "contractsTotal");
+        var nextActionCol = getColumnName("comptes", "nextAction");
+        var nextActionDateCol = getColumnName("comptes", "nextActionDate");
+        var relanceDateCol = getColumnName("comptes", "relanceDate");
+        var categoryCol = getColumnName("comptes", "category");
+        var tagCol = getColumnName("comptes", "tag");
+        var descCol = getColumnName("comptes", "description");
+        var createdAtCol = getColumnName("comptes", "createdAt");
+        var websiteCol = getColumnName("comptes", "website");
+        var addressStreetCol = getColumnName("comptes", "addressStreet");
+        var addressZipCol = getColumnName("comptes", "addressZip");
+        var addressCityCol = getColumnName("comptes", "addressCity");
+        for (var i = 0; i < compteData.id.length; i++) {
+          comptes.push({
+            id: compteData.id[i],
+            Name: compteData[nameCol] ? compteData[nameCol][i] : "",
+            Type: compteData[typeCol] ? compteData[typeCol][i] : "prospect",
+            Status: compteData[statusCol] ? compteData[statusCol][i] : "premier_contact",
+            Priority: compteData[priorityCol] ? compteData[priorityCol][i] : "medium",
+            Responsible: compteData[responsibleCol] ? compteData[responsibleCol][i] : 0,
+            Amount: compteData[amountCol] ? compteData[amountCol][i] : 0,
+            Contracts_Total: compteData[contractsTotalCol] ? compteData[contractsTotalCol][i] : 0,
+            Next_Action: compteData[nextActionCol] ? compteData[nextActionCol][i] : "",
+            Next_Action_Date: compteData[nextActionDateCol] ? compteData[nextActionDateCol][i] : null,
+            Relance_Date: compteData[relanceDateCol] ? compteData[relanceDateCol][i] : null,
+            Category: compteData[categoryCol] ? compteData[categoryCol][i] : "",
+            Tag: compteData[tagCol] ? compteData[tagCol][i] : "",
+            Description: compteData[descCol] ? compteData[descCol][i] : "",
+            Created_At: compteData[createdAtCol] ? compteData[createdAtCol][i] : null,
+            Website: compteData[websiteCol] ? compteData[websiteCol][i] : "",
+            Address_Street: compteData[addressStreetCol] ? compteData[addressStreetCol][i] : "",
+            Address_Zip: compteData[addressZipCol] ? compteData[addressZipCol][i] : "",
+            Address_City: compteData[addressCityCol] ? compteData[addressCityCol][i] : "",
+            Client_Depuis: compteData.Client_Depuis ? compteData.Client_Depuis[i] : null,
+            Address_Lat: compteData.Adresse_Lat ? compteData.Adresse_Lat[i] : null,
+            Address_Lng: compteData.Adresse_Lng ? compteData.Adresse_Lng[i] : null,
+            Departement: compteData.Departement ? compteData.Departement[i] : ""
+          });
+        }
+      }
+    } catch (e) {
+      console.warn("[CRM] Could not load comptes:", e);
+      comptes.length = 0;
+    }
+    try {
+      var contactData = await grist.docApi.fetchTable(CONTACTS_TABLE);
+      contacts.length = 0;
+      if (contactData && contactData.id) {
+        var cNameCol = getColumnName("contacts", "name");
+        var cEmailCol = getColumnName("contacts", "email");
+        var cPhoneCol = getColumnName("contacts", "phone");
+        var cRoleCol = getColumnName("contacts", "role");
+        var cPrimaryCol = getColumnName("contacts", "isPrimary");
+        var cConsentCol = getColumnName("contacts", "consent");
+        var cConsentDateCol = getColumnName("contacts", "consentDate");
+        for (var j = 0; j < contactData.id.length; j++) {
+          contacts.push({
+            id: contactData.id[j],
+            Compte_Id: contactData.Compte_Id ? contactData.Compte_Id[j] : null,
+            Name: contactData[cNameCol] ? contactData[cNameCol][j] : "",
+            Email: contactData[cEmailCol] ? contactData[cEmailCol][j] : "",
+            Phone: contactData[cPhoneCol] ? contactData[cPhoneCol][j] : "",
+            Role: contactData[cRoleCol] ? contactData[cRoleCol][j] : "",
+            Is_Primary: contactData[cPrimaryCol] ? !!contactData[cPrimaryCol][j] : false,
+            RGPD_Consent: contactData[cConsentCol] ? !!contactData[cConsentCol][j] : false,
+            RGPD_Consent_Date: contactData[cConsentDateCol] ? contactData[cConsentDateCol][j] : null
+          });
+        }
+      }
+    } catch (e) {
+      contacts.length = 0;
+    }
+    try {
+      var contractData = await grist.docApi.fetchTable(CONTRATS_TABLE);
+      contracts.length = 0;
+      if (contractData && contractData.id) {
+        var lLabelCol = getColumnName("contrats", "label");
+        var lAmountCol = getColumnName("contrats", "amount");
+        var lStatusCol = getColumnName("contrats", "status");
+        var lStartCol = getColumnName("contrats", "startDate");
+        var lEndCol = getColumnName("contrats", "endDate");
+        for (var k = 0; k < contractData.id.length; k++) {
+          contracts.push({
+            id: contractData.id[k],
+            Compte_Id: contractData.Compte_Id ? contractData.Compte_Id[k] : null,
+            Label: contractData[lLabelCol] ? contractData[lLabelCol][k] : "",
+            Amount: contractData[lAmountCol] ? contractData[lAmountCol][k] : 0,
+            Status: contractData[lStatusCol] ? contractData[lStatusCol][k] : "en_cours",
+            Start_Date: contractData[lStartCol] ? contractData[lStartCol][k] : null,
+            End_Date: contractData[lEndCol] ? contractData[lEndCol][k] : null,
+            Fichier_Nom: contractData.Fichier_Nom ? contractData.Fichier_Nom[k] : "",
+            Fichier_Type: contractData.Fichier_Type ? contractData.Fichier_Type[k] : "",
+            Fichier_Data: contractData.Fichier_Data ? contractData.Fichier_Data[k] : ""
+          });
+        }
+      }
+    } catch (e) {
+      contracts.length = 0;
+    }
+    try {
+      var commentData = await grist.docApi.fetchTable(COMMENTAIRES_TABLE);
+      crmComments.length = 0;
+      if (commentData && commentData.id) {
+        for (var m = 0; m < commentData.id.length; m++) {
+          crmComments.push({
+            id: commentData.id[m],
+            Compte_Id: commentData.Compte_Id ? commentData.Compte_Id[m] : null,
+            Author: commentData.Auteur ? commentData.Auteur[m] : "",
+            Content: commentData.Contenu ? commentData.Contenu[m] : "",
+            Created_At: commentData.Cree_Le ? commentData.Cree_Le[m] : null
+          });
+        }
+      }
+    } catch (e) {
+      crmComments.length = 0;
+    }
+    try {
+      var taskData = await grist.docApi.fetchTable(TACHES_TABLE);
+      crmTasks.length = 0;
+      if (taskData && taskData.id) {
+        for (var n = 0; n < taskData.id.length; n++) {
+          crmTasks.push({
+            id: taskData.id[n],
+            Compte_Id: taskData.Compte_Id ? taskData.Compte_Id[n] : null,
+            Title: taskData.Titre ? taskData.Titre[n] : "",
+            Status: taskData.Statut ? taskData.Statut[n] : "a_faire",
+            Due_Date: taskData.Date_Echeance ? taskData.Date_Echeance[n] : null,
+            Assignee: taskData.Assigne_A ? taskData.Assigne_A[n] : 0,
+            Created_At: taskData.Cree_Le ? taskData.Cree_Le[n] : null
+          });
+        }
+      }
+    } catch (e) {
+      crmTasks.length = 0;
+    }
+    try {
+      var catData = await grist.docApi.fetchTable(CATEGORIES_TABLE);
+      categories.length = 0;
+      if (catData && catData.id) {
+        for (var p = 0; p < catData.id.length; p++) {
+          categories.push({ id: catData.id[p], Name: catData.Nom ? catData.Nom[p] : "", Color: catData.Couleur ? catData.Couleur[p] : "", Order: catData.Ordre ? catData.Ordre[p] : 0 });
+        }
+      }
+    } catch (e) {
+      categories.length = 0;
+    }
+    try {
+      var tagData = await grist.docApi.fetchTable(TAGS_TABLE);
+      tags.length = 0;
+      if (tagData && tagData.id) {
+        for (var q = 0; q < tagData.id.length; q++) {
+          tags.push({ id: tagData.id[q], Name: tagData.Nom ? tagData.Nom[q] : "", Color: tagData.Couleur ? tagData.Couleur[q] : "" });
+        }
+      }
+    } catch (e) {
+      tags.length = 0;
+    }
+    try {
+      var logData = await grist.docApi.fetchTable(JOURNAL_TABLE);
+      activityLog.length = 0;
+      if (logData && logData.id) {
+        for (var r = 0; r < logData.id.length; r++) {
+          activityLog.push({
+            id: logData.id[r],
+            Timestamp: logData.Horodatage ? logData.Horodatage[r] : null,
+            User_Email: logData.Email_Utilisateur ? logData.Email_Utilisateur[r] : "",
+            Action: logData.Action ? logData.Action[r] : "",
+            Compte_Id: logData.Compte_Id ? logData.Compte_Id[r] : null,
+            Compte_Name: logData.Nom_Compte ? logData.Nom_Compte[r] : "",
+            Details: logData.Details ? logData.Details[r] : ""
+          });
+        }
+      }
+    } catch (e) {
+      activityLog.length = 0;
+    }
+    refreshAllViews();
+  }
+  async function logActivity(action, compteId, compteName, details) {
+    try {
+      await grist.docApi.applyUserActions([
+        ["AddRecord", JOURNAL_TABLE, null, {
+          Horodatage: Math.floor(Date.now() / 1e3),
+          Email_Utilisateur: currentUserEmail || "",
+          Action: action,
+          Compte_Id: compteId || 0,
+          Nom_Compte: compteName || "",
+          Details: details || ""
+        }]
+      ]);
+    } catch (e) {
+      console.log("[CRM] logActivity ignor\xE9 :", e.message);
     }
   }
 
@@ -1061,7 +1024,6 @@
     setField(record, "comptes", "status", getKanbanStatuses()[0].key);
     setField(record, "comptes", "priority", "medium");
     setField(record, "comptes", "createdAt", Math.floor(Date.now() / 1e3));
-    record.Email_Status = "brouillon";
     try {
       var res = await grist.docApi.applyUserActions([["AddRecord", COMPTES_TABLE, null, record]]);
       var newId = res && res.retValues && res.retValues[0] || res;
@@ -1567,276 +1529,6 @@
     }
   }
 
-  // src/actions/contact-actions.js
-  function openExternalLink(url) {
-    var link = document.createElement("a");
-    link.href = url;
-    link.style.display = "none";
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  }
-  function triggerContactAction(compteId, actionType) {
-    var compteContacts = getContactsForCompte(compteId);
-    if (compteContacts.length === 0) {
-      showToast(t("noContact"), "error");
-      return;
-    }
-    if (compteContacts.length === 1) {
-      executeContactAction(compteId, compteContacts[0].id, actionType);
-      return;
-    }
-    openChooseContactModal(compteId, actionType, compteContacts);
-  }
-  function openChooseContactModal(compteId, actionType, compteContacts) {
-    var modalContainer = document.getElementById("modal-container");
-    var html = '<div class="modal-overlay" onclick="if(event.target===this) closeModal()">';
-    html += '<div class="modal modal-small">';
-    html += '<div class="modal-header"><h2>' + t("chooseContact") + '</h2><button class="modal-close" onclick="closeModal()">\u2715</button></div>';
-    html += '<div class="modal-body"><div class="sub-list">';
-    compteContacts.forEach(function(c) {
-      html += '<div class="sub-item contact-choice-item" onclick="closeModal(); executeContactAction(' + compteId + ", " + c.id + ", '" + actionType + `')">`;
-      html += '<div class="sub-item-main"><strong>' + sanitize(c.Name) + "</strong>";
-      if (c.Is_Primary) html += ' <span class="badge-primary">Principal</span>';
-      html += '<div class="sub-item-detail">' + [c.Role, c.Email, c.Phone].filter(Boolean).map(sanitize).join(" \xB7 ") + "</div></div>";
-      html += "</div>";
-    });
-    html += "</div></div></div></div>";
-    modalContainer.innerHTML = html;
-    modalContainer.classList.remove("hidden");
-  }
-  function executeContactAction(compteId, contactId, actionType) {
-    var compte = getCompteById(compteId);
-    var contact = contacts.find(function(c) {
-      return c.id === contactId;
-    });
-    if (!compte || !contact) return;
-    if (actionType === "call") {
-      if (!contact.Phone) {
-        showToast(t("noPhone"), "error");
-        return;
-      }
-      openExternalLink("tel:" + contact.Phone.replace(/\s+/g, ""));
-      logActivity("action_call", compteId, compte.Name, contact.Name);
-      showToast(t("actionLogged"), "success");
-      return;
-    }
-    if (!contact.Email) {
-      showToast(t("noEmail"), "error");
-      return;
-    }
-    var templateKey = actionType === "contract" ? "contrat" : actionType === "relance" ? "relance" : actionType === "prospection" ? "prospection" : "generique";
-    var template = getEmailTemplates()[templateKey];
-    var vars = {
-      contact: contact.Name || "",
-      compte: compte.Name || "",
-      responsable: getEquipeMemberName(compte.Responsible) || "",
-      montant: formatAmount(compte.Amount)
-    };
-    var subject = fillTemplate(template.subject, vars);
-    var body = fillTemplate(template.body, vars);
-    var contractFile = null;
-    if (actionType === "contract") {
-      var compteContracts = getContractsForCompte(compteId).filter(function(c) {
-        return c.Fichier_Nom && c.Fichier_Data;
-      });
-      if (compteContracts.length > 0) {
-        contractFile = compteContracts.find(function(c) {
-          return c.Status === "signe";
-        }) || compteContracts[compteContracts.length - 1];
-      }
-    }
-    var mailtoUrl = "mailto:" + encodeURIComponent(contact.Email) + "?subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(body);
-    openExternalLink(mailtoUrl);
-    if (contractFile) {
-      var link = document.createElement("a");
-      link.href = "data:" + (contractFile.Fichier_Type || "application/octet-stream") + ";base64," + contractFile.Fichier_Data;
-      link.download = contractFile.Fichier_Nom;
-      link.click();
-      showToast(
-        "\u{1F4CE} Fichier t\xE9l\xE9charg\xE9 : " + contractFile.Fichier_Nom + " \u2014 pensez \xE0 l'attacher dans votre messagerie",
-        "info",
-        6e3
-      );
-    }
-    var actionLabel = actionType === "contract" ? "action_send_contract" : actionType === "relance" ? "action_relance" : actionType === "prospection" ? "action_prospection" : "action_email";
-    logActivity(actionLabel, compteId, compte.Name, contact.Name);
-    if (!contractFile) showToast(t("actionLogged"), "success");
-    var webhookUrl = getWebhookUrl();
-    if (webhookUrl) {
-      var webhookPayload = {
-        type: actionLabel,
-        compte: compte.Name,
-        contact: contact.Name,
-        email: contact.Email,
-        subject,
-        body
-      };
-      if (contractFile) {
-        webhookPayload.attachment_name = contractFile.Fichier_Nom;
-        webhookPayload.attachment_type = contractFile.Fichier_Type;
-        webhookPayload.attachment_data = contractFile.Fichier_Data;
-      }
-      fetch(webhookUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(webhookPayload)
-      }).catch(function(e) {
-        console.log("[CRM] Webhook call failed:", e.message);
-      });
-    }
-  }
-
-  // src/actions/bulk-actions.js
-  function resolveBulkRecipients(compteIds) {
-    var recipients = [];
-    var skipped = [];
-    compteIds.forEach(function(compteId) {
-      var compte = getCompteById(compteId);
-      if (!compte) return;
-      var contact = getPrimaryContact(compteId);
-      if (!contact || !contact.Email) {
-        skipped.push(compte.Name);
-        return;
-      }
-      recipients.push({ compte, contact });
-    });
-    return { recipients, skipped };
-  }
-  function triggerBulkAction(actionType) {
-    if (selectedCompteIds.length === 0) return;
-    var resolved = resolveBulkRecipients(selectedCompteIds);
-    if (resolved.recipients.length === 0) {
-      showToast("Aucun contact avec email parmi la s\xE9lection.", "error");
-      return;
-    }
-    if (resolved.skipped.length > 0) {
-      showToast("Ignor\xE9 (pas de contact/email) : " + resolved.skipped.join(", "), "info");
-    }
-    openBulkActionModal(actionType, resolved.recipients);
-  }
-  function openBulkActionModal(actionType, recipients) {
-    var modalContainer = document.getElementById("modal-container");
-    var actionLabelText = actionType === "relance" ? "Relance group\xE9e" : "Email group\xE9";
-    var defaultTemplateKey = actionType === "relance" ? "relance" : "generique";
-    var templateLabels = { relance: "Relance", generique: "Email g\xE9n\xE9rique", prospection: "Prospection" };
-    var html = '<div class="modal-overlay" onclick="if(event.target===this) closeModal()">';
-    html += '<div class="modal modal-small">';
-    html += '<div class="modal-header"><h2>' + actionLabelText + '</h2><button class="modal-close" onclick="closeModal()">\u2715</button></div>';
-    html += '<div class="modal-body">';
-    html += '<p style="margin-bottom:12px;">' + recipients.length + " destinataire(s) : " + recipients.map(function(r) {
-      return r.contact.Name;
-    }).join(", ") + "</p>";
-    html += '<label class="form-field"><span>Mod\xE8le d\u2019email</span>';
-    html += '<select id="bulk-template-select">';
-    ["relance", "generique", "prospection"].forEach(function(key) {
-      html += '<option value="' + key + '"' + (key === defaultTemplateKey ? " selected" : "") + ">" + templateLabels[key] + "</option>";
-    });
-    html += "</select></label>";
-    html += '<div class="rgpd-notice" style="background:#EAF6F8;color:#1B5C66;margin-top:10px;">\u2713 En validant, ces comptes passeront en \xAB \xC0 envoyer \xBB avec le sujet et le corps d\xE9j\xE0 personnalis\xE9s. Configurez un webhook natif Grist (Param\xE8tres du document \u2192 Webhooks) sur la table CRM_Comptes pour d\xE9clencher l\u2019envoi c\xF4t\xE9 n8n d\xE8s ce changement \u2014 voir le bouton d\u2019aide ci-dessous.</div>';
-    html += `<p class="settings-hint" style="margin-top:10px;">Vous pouvez aussi ouvrir un brouillon dans votre messagerie (tous les destinataires en copie cach\xE9e), sans passer par n8n. <a href="#" onclick="event.preventDefault(); confirmBulkAction('` + actionType + `');">Ouvrir un brouillon</a></p>`;
-    html += "</div>";
-    html += '<div class="modal-footer">';
-    html += '<button class="btn btn-secondary" onclick="closeModal()">' + t("cancel") + "</button>";
-    html += `<button class="btn btn-primary" onclick="confirmBulkQueue('` + actionType + `')">Marquer \xAB \xC0 envoyer \xBB</button>`;
-    html += "</div></div></div>";
-    modalContainer.innerHTML = html;
-    modalContainer.classList.remove("hidden");
-    window.__pendingBulkRecipients = recipients;
-  }
-  async function confirmBulkQueue(actionType) {
-    var recipients = window.__pendingBulkRecipients || [];
-    var templateKey = getVal("bulk-template-select", actionType === "relance" ? "relance" : "generique");
-    closeModal();
-    if (recipients.length === 0) return;
-    var template = getEmailTemplates()[templateKey];
-    var actions = recipients.map(function(r) {
-      var vars = {
-        contact: r.contact.Name || "",
-        compte: r.compte.Name || "",
-        responsable: getEquipeMemberName(r.compte.Responsible) || "",
-        montant: formatAmount(r.compte.Amount)
-      };
-      var subject = fillTemplate(template.subject, vars);
-      var body = fillTemplate(template.body, vars);
-      return ["UpdateRecord", COMPTES_TABLE, r.compte.id, {
-        Email_Status: "a_envoyer",
-        Email_Sujet: subject,
-        Email_Corps: body,
-        Email_Destinataire: r.contact.Email
-      }];
-    });
-    try {
-      await grist.docApi.applyUserActions(actions);
-    } catch (e) {
-      console.error("[CRM] Bulk queue error:", e);
-      showToast("Erreur lors de la mise \xE0 jour des fiches.", "error");
-      return;
-    }
-    showToast(recipients.length + " compte(s) marqu\xE9(s) \xAB \xC0 envoyer \xBB \u2014 le webhook Grist se charge de l\u2019envoi", "success");
-    recipients.forEach(function(r) {
-      logActivity(actionType === "relance" ? "action_bulk_relance" : "action_bulk_email", r.compte.id, r.compte.Name, r.contact.Name);
-    });
-    window.__pendingBulkRecipients = null;
-    clearSelectedComptes();
-    await loadAllData();
-    renderTableView();
-  }
-  function confirmBulkAction(actionType) {
-    var recipients = window.__pendingBulkRecipients || [];
-    closeModal();
-    if (recipients.length === 0) return;
-    var webhookUrl = getWebhookUrl();
-    var templateKey = actionType === "relance" ? "relance" : "generique";
-    var template = getEmailTemplates()[templateKey];
-    if (webhookUrl) {
-      var payloadRecipients = recipients.map(function(r) {
-        var vars2 = {
-          contact: r.contact.Name || "",
-          compte: r.compte.Name || "",
-          responsable: getEquipeMemberName(r.compte.Responsible) || "",
-          montant: formatAmount(r.compte.Amount)
-        };
-        return {
-          email: r.contact.Email,
-          contact: r.contact.Name,
-          compte: r.compte.Name,
-          subject: fillTemplate(template.subject, vars2),
-          body: fillTemplate(template.body, vars2)
-        };
-      });
-      fetch(webhookUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          type: actionType === "relance" ? "bulk_relance" : "bulk_email",
-          recipients: payloadRecipients
-        })
-      }).then(function() {
-        showToast("Envoi group\xE9 transmis \xE0 n8n (" + recipients.length + " destinataires)", "success");
-      }).catch(function(e) {
-        console.error("[CRM] Bulk webhook call failed:", e);
-        showToast("Erreur lors de l\u2019envoi au webhook.", "error");
-      });
-    } else {
-      var vars = { contact: "", compte: "", responsable: currentUserEmail || "", montant: "" };
-      var subject = fillTemplate(template.subject, vars);
-      var body = fillTemplate(template.body, vars);
-      var bccList = recipients.map(function(r) {
-        return r.contact.Email;
-      }).join(",");
-      var mailtoUrl = "mailto:?bcc=" + encodeURIComponent(bccList) + "&subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(body);
-      openExternalLink(mailtoUrl);
-      showToast(t("actionLogged"), "success");
-    }
-    recipients.forEach(function(r) {
-      logActivity(actionType === "relance" ? "action_bulk_relance" : "action_bulk_email", r.compte.id, r.compte.Name, r.contact.Name);
-    });
-    window.__pendingBulkRecipients = null;
-    clearSelectedComptes();
-    renderTableView();
-  }
-
   // src/views/kanban.js
   function renderKanbanView() {
     var board = document.getElementById("kanban-board");
@@ -1988,50 +1680,6 @@
       respSelect.value = currentRespVal;
     }
   }
-  function toggleCompteSelection(compteId, checked) {
-    var idx = selectedCompteIds.indexOf(compteId);
-    if (checked && idx === -1) selectedCompteIds.push(compteId);
-    else if (!checked && idx !== -1) selectedCompteIds.splice(idx, 1);
-    renderBulkActionsBar();
-    updateSelectAllCheckboxState();
-  }
-  function toggleSelectAllComptes(checked, visibleIds) {
-    if (checked) {
-      visibleIds.forEach(function(id) {
-        if (selectedCompteIds.indexOf(id) === -1) selectedCompteIds.push(id);
-      });
-    } else {
-      deselectComptes(visibleIds);
-    }
-    renderTableView();
-  }
-  function updateSelectAllCheckboxState() {
-    var selectAllCb = document.getElementById("select-all-comptes");
-    if (!selectAllCb) return;
-    var rowCbs = document.querySelectorAll(".compte-row-checkbox");
-    var allChecked = rowCbs.length > 0 && Array.prototype.every.call(rowCbs, function(cb) {
-      return cb.checked;
-    });
-    selectAllCb.checked = allChecked;
-  }
-  function renderBulkActionsBar() {
-    var bar = document.getElementById("table-bulk-bar");
-    if (!bar) return;
-    if (selectedCompteIds.length === 0) {
-      bar.innerHTML = "";
-      bar.classList.add("hidden");
-      return;
-    }
-    bar.classList.remove("hidden");
-    var count = selectedCompteIds.length;
-    var html = '<div class="bulk-bar">';
-    html += '<span class="bulk-bar-count">' + count + " " + (currentLang === "fr" ? count > 1 ? "fiches s\xE9lectionn\xE9es" : "fiche s\xE9lectionn\xE9e" : count > 1 ? "records selected" : "record selected") + "</span>";
-    html += `<button class="btn-action" onclick="triggerBulkAction('email')">\u2709\uFE0F ` + (currentLang === "fr" ? "Envoyer un email group\xE9" : "Send bulk email") + "</button>";
-    html += `<button class="btn-action" onclick="triggerBulkAction('relance')">\u23F0 ` + (currentLang === "fr" ? "Relancer en masse" : "Bulk follow-up") + "</button>";
-    html += '<button class="link-btn" onclick="clearSelectedComptes(); renderTableView();">' + (currentLang === "fr" ? "Annuler la s\xE9lection" : "Clear selection") + "</button>";
-    html += "</div>";
-    bar.innerHTML = html;
-  }
   function renderTableView() {
     var container = document.getElementById("table-view");
     if (!container) return;
@@ -2100,15 +1748,8 @@
       return tableSortField === field ? tableSortAsc ? " \u25B2" : " \u25BC" : " \u21C5";
     }
     var thStyle = "cursor:pointer;user-select:none;";
-    var visibleIds = filtered.map(function(c2) {
-      return c2.id;
-    });
-    var allVisibleSelected = visibleIds.length > 0 && visibleIds.every(function(id) {
-      return selectedCompteIds.indexOf(id) !== -1;
-    });
     var html = '<table class="data-table">';
     html += "<thead><tr>";
-    html += '<th style="width:32px;"><input type="checkbox" id="select-all-comptes" ' + (allVisibleSelected ? "checked" : "") + ' onchange="toggleSelectAllComptes(this.checked, ' + JSON.stringify(visibleIds) + ')"></th>';
     html += '<th style="' + thStyle + `" onclick="sortTable('Name')">` + t("colName") + sortIcon("Name") + "</th>";
     html += '<th style="' + thStyle + `" onclick="sortTable('Type')">` + t("colType") + sortIcon("Type") + "</th>";
     html += '<th style="' + thStyle + `" onclick="sortTable('Status')">` + t("colStatus") + sortIcon("Status") + "</th>";
@@ -2123,9 +1764,7 @@
     for (var i = 0; i < filtered.length; i++) {
       var c = filtered[i];
       var relanceLate = isRelanceOverdue(c);
-      var isChecked = selectedCompteIds.indexOf(c.id) !== -1;
-      html += '<tr class="clickable-row ' + (isChecked ? "row-selected" : "") + '">';
-      html += '<td onclick="event.stopPropagation();"><input type="checkbox" class="compte-row-checkbox" ' + (isChecked ? "checked" : "") + ' onchange="toggleCompteSelection(' + c.id + ', this.checked)"></td>';
+      html += '<tr class="clickable-row">';
       html += '<td onclick="openEditCompteModal(' + c.id + ')"><strong>' + sanitize(c.Name) + "</strong></td>";
       html += '<td onclick="openEditCompteModal(' + c.id + ')"><span class="type-badge type-' + c.Type + '">' + getAccountTypeLabel(c.Type) + "</span></td>";
       html += '<td onclick="openEditCompteModal(' + c.id + ')"><span class="status-badge" style="background:' + getStatusColor(c.Status) + "22;color:" + getStatusColor(c.Status) + ';">\u25CF ' + sanitize(getStatusLabel(c.Status)) + "</span></td>";
@@ -2140,11 +1779,10 @@
       html += "</td></tr>";
     }
     if (filtered.length === 0) {
-      html += '<tr><td colspan="11" style="text-align:center;color:#94a3b8;padding:24px;">' + t("noComptes") + "</td></tr>";
+      html += '<tr><td colspan="10" style="text-align:center;color:#94a3b8;padding:24px;">' + t("noComptes") + "</td></tr>";
     }
     html += "</tbody></table>";
     container.innerHTML = html;
-    renderBulkActionsBar();
   }
 
   // src/views/relances.js
@@ -2795,15 +2433,6 @@
     html += '<button class="modal-close" onclick="closeModal()">\u2715</button>';
     html += "</div>";
     html += "</div>";
-    html += '<div class="modal-actions-bar">';
-    html += '<button class="btn-action" onclick="triggerContactAction(' + compte.id + `, 'call')">\u{1F4DE} ` + t("actionCall") + "</button>";
-    html += '<button class="btn-action" onclick="triggerContactAction(' + compte.id + `, 'email')">\u2709\uFE0F ` + t("actionEmail") + "</button>";
-    html += '<button class="btn-action" onclick="triggerContactAction(' + compte.id + `, 'contract')">\u{1F4C4} ` + t("actionContract") + "</button>";
-    html += '<button class="btn-action" onclick="triggerContactAction(' + compte.id + `, 'relance')">\u23F0 ` + t("actionRelance") + "</button>";
-    if (compte.Type === "prospect") {
-      html += '<button class="btn-action" onclick="triggerContactAction(' + compte.id + `, 'prospection')">\u{1F4E3} ` + (currentLang === "fr" ? "Envoyer la pr\xE9sentation" : "Send presentation") + "</button>";
-    }
-    html += "</div>";
     html += '<div class="modal-tabs">';
     ["fiche", "info", "contacts", "contrats", "comments", "tasks"].forEach(function(tab) {
       var labels = {
@@ -2848,9 +2477,7 @@
   }
   function ficheRow(label, value, isLink) {
     var display = value ? sanitize(value) : '<span class="fiche-row-empty">\u2014</span>';
-    if (value && isLink === "tel") display = '<a href="tel:' + sanitize(value.replace(/\s+/g, "")) + '" class="fiche-link">\u{1F4DE} ' + sanitize(value) + "</a>";
-    else if (value && isLink === "mail") display = '<a href="mailto:' + sanitize(value) + '" class="fiche-link">\u2709\uFE0F ' + sanitize(value) + "</a>";
-    else if (value && isLink === "web") {
+    if (value && isLink === "web") {
       var href = value.indexOf("http") === 0 ? value : "https://" + value;
       display = '<a href="' + sanitize(href) + '" target="_blank" rel="noopener" class="fiche-link">\u{1F310} ' + sanitize(value) + "</a>";
     }
@@ -2884,7 +2511,7 @@
     html += ficheCard(
       "\u{1F464}",
       fr ? "Contact principal" : "Primary contact",
-      ficheRow(fr ? "Nom" : "Name", primaryContact ? primaryContact.Name : "") + ficheRow(fr ? "Email" : "Email", primaryContact ? primaryContact.Email : "", "mail") + ficheRow(fr ? "T\xE9l\xE9phone" : "Phone", primaryContact ? primaryContact.Phone : "", "tel") + ficheRow(t("fieldWebsite"), compte.Website, "web")
+      ficheRow(fr ? "Nom" : "Name", primaryContact ? primaryContact.Name : "") + ficheRow(fr ? "Email" : "Email", primaryContact ? primaryContact.Email : "") + ficheRow(fr ? "T\xE9l\xE9phone" : "Phone", primaryContact ? primaryContact.Phone : "") + ficheRow(t("fieldWebsite"), compte.Website, "web")
     );
     html += ficheCard(
       "\u{1F4BC}",
@@ -3199,12 +2826,6 @@
       html += '<div class="sub-item-main">';
       html += '<label class="task-check"><input type="checkbox" ' + (tsk.Status === "fait" ? "checked" : "") + ' onchange="toggleCrmTask(' + tsk.id + ", " + compte.id + ', this.checked)"> <span>' + sanitize(tsk.Title) + "</span></label>";
       html += '<div class="sub-item-detail">' + (tsk.Due_Date ? formatDate(tsk.Due_Date) : t("noDate")) + (tsk.Assignee ? " \xB7 " + sanitize(getEquipeMemberName(tsk.Assignee)) : "") + "</div>";
-      html += '<div class="task-mini-actions">';
-      html += '<button class="btn-action-mini" title="' + t("actionCall") + '" onclick="triggerContactAction(' + compte.id + `, 'call')">\u{1F4DE}</button>`;
-      html += '<button class="btn-action-mini" title="' + t("actionEmail") + '" onclick="triggerContactAction(' + compte.id + `, 'email')">\u2709\uFE0F</button>`;
-      html += '<button class="btn-action-mini" title="' + t("actionContract") + '" onclick="triggerContactAction(' + compte.id + `, 'contract')">\u{1F4C4}</button>`;
-      html += '<button class="btn-action-mini" title="' + t("actionRelance") + '" onclick="triggerContactAction(' + compte.id + `, 'relance')">\u23F0</button>`;
-      html += "</div>";
       html += "</div>";
       if (isOwner) html += '<div class="sub-item-actions"><button class="btn-icon" onclick="deleteCrmTask(' + tsk.id + ", " + compte.id + ')" title="' + t("delete") + '">\u{1F5D1}\uFE0F</button></div>';
       html += "</div>";
@@ -3330,7 +2951,6 @@
       if (amountIdx !== -1) setField(rec, "comptes", "amount", parseFloat(row[amountIdx]) || 0);
       if (catIdx !== -1) setField(rec, "comptes", "category", row[catIdx]);
       setField(rec, "comptes", "createdAt", Math.floor(Date.now() / 1e3));
-      rec.Email_Status = "brouillon";
       records.push(rec);
     }
     if (records.length === 0) {
@@ -3843,37 +3463,6 @@
       await saveEquipeRoles();
     }
   }
-  var defaultEmailTemplates = {
-    relance: {
-      subject: "Suivi de notre \xE9change \u2014 {compte}",
-      body: "Bonjour {contact},\n\nJe me permets de revenir vers vous au sujet de {compte}.\nN\u2019h\xE9sitez pas \xE0 me faire savoir si vous avez des questions.\n\nBien cordialement,\n{responsable}"
-    },
-    contrat: {
-      subject: "Votre contrat \u2014 {compte}",
-      body: "Bonjour {contact},\n\nVeuillez trouver ci-joint le contrat pour {compte}.\nJe reste disponible pour toute question.\n\nBien cordialement,\n{responsable}"
-    },
-    generique: {
-      subject: "{compte}",
-      body: "Bonjour {contact},\n\n\n\nBien cordialement,\n{responsable}"
-    },
-    prospection: {
-      subject: "Pr\xE9sentation \u2014 {compte}",
-      body: "Bonjour {contact},\n\nJe me permets de vous pr\xE9senter notre offre, qui pourrait int\xE9resser {compte}.\nN\u2019h\xE9sitez pas \xE0 me faire savoir si vous souhaitez \xE9changer.\n\nBien cordialement,\n{responsable}"
-    }
-  };
-  var customEmailTemplates = null;
-  function getEmailTemplates() {
-    return customEmailTemplates || defaultEmailTemplates;
-  }
-  async function saveEmailTemplates() {
-    await saveSetting("email_templates", JSON.stringify(customEmailTemplates));
-  }
-  function getWebhookUrl() {
-    return _settingsCache.webhook_url && _settingsCache.webhook_url.value || "";
-  }
-  async function saveWebhookUrl(url) {
-    await saveSetting("webhook_url", url);
-  }
   var _settingsCache = {};
   async function loadSettings() {
     try {
@@ -3950,12 +3539,6 @@
         } catch (e) {
         }
       }
-      if (_settingsCache.email_templates) {
-        try {
-          customEmailTemplates = JSON.parse(_settingsCache.email_templates.value);
-        } catch (e) {
-        }
-      }
     } catch (e) {
       console.log("[CRM] CRM_Parametres not available yet");
     }
@@ -3974,34 +3557,6 @@
       console.error("[CRM] Error saving setting:", e);
       throw e;
     }
-  }
-  async function commitWebhookUrl() {
-    var url = getVal("webhook-url-input", "").trim();
-    await saveWebhookUrl(url);
-    showToast(currentLang === "fr" ? "Webhook enregistr\xE9" : "Webhook saved", "success");
-  }
-  var draftEmailTemplates = null;
-  function renderEmailTemplateEditor(key, label) {
-    if (!draftEmailTemplates) draftEmailTemplates = JSON.parse(JSON.stringify(getEmailTemplates()));
-    var tpl = draftEmailTemplates[key];
-    var html = '<div class="email-template-block">';
-    html += "<h4>" + sanitize(label) + "</h4>";
-    html += '<label class="form-field"><span>' + (currentLang === "fr" ? "Sujet" : "Subject") + "</span>";
-    html += '<input type="text" value="' + sanitize(tpl.subject) + `" onchange="updateEmailTemplateDraft('` + key + `', 'subject', this.value)"></label>`;
-    html += '<label class="form-field"><span>' + (currentLang === "fr" ? "Corps du message" : "Body") + "</span>";
-    html += `<textarea rows="4" onchange="updateEmailTemplateDraft('` + key + `', 'body', this.value)">` + sanitize(tpl.body) + "</textarea></label>";
-    html += "</div>";
-    return html;
-  }
-  function updateEmailTemplateDraft(key, field, value) {
-    if (!draftEmailTemplates) draftEmailTemplates = JSON.parse(JSON.stringify(getEmailTemplates()));
-    draftEmailTemplates[key][field] = value;
-  }
-  async function commitEmailTemplates() {
-    if (!draftEmailTemplates) return;
-    customEmailTemplates = draftEmailTemplates;
-    await saveEmailTemplates();
-    showToast(currentLang === "fr" ? "Mod\xE8les enregistr\xE9s" : "Templates saved", "success");
   }
   function renderSettingsView() {
     var container = document.getElementById("settings-view");
@@ -4089,25 +3644,6 @@
     html += '<button class="btn btn-primary" onclick="addCustomField()">+ ' + (currentLang === "fr" ? "Ajouter le champ" : "Add field") + "</button>";
     html += "</div>";
     html += '<p class="settings-hint">' + (currentLang === "fr" ? "Le champ sera visible et modifiable directement dans la table Grist correspondante (le widget n\u2019affiche pour le moment que ses champs pr\xE9d\xE9finis)." : "The field will be visible and editable directly in the corresponding Grist table.") + "</p>";
-    html += "</div>";
-    html += '<div class="settings-section">';
-    html += "<h3>" + (currentLang === "fr" ? "Mod\xE8les d\u2019email" : "Email templates") + "</h3>";
-    html += '<p class="settings-hint">' + (currentLang === "fr" ? "Personnalisez le sujet et le corps des emails ouverts par les boutons d\u2019action. Variables disponibles : <code>{contact}</code>, <code>{compte}</code>, <code>{responsable}</code>, <code>{montant}</code>." : "Customize the subject and body opened by the action buttons. Available variables: <code>{contact}</code>, <code>{compte}</code>, <code>{responsable}</code>, <code>{montant}</code>.") + "</p>";
-    html += renderEmailTemplateEditor("relance", currentLang === "fr" ? "Relance" : "Follow-up");
-    html += renderEmailTemplateEditor("contrat", currentLang === "fr" ? "Envoi de contrat" : "Send contract");
-    html += renderEmailTemplateEditor("generique", currentLang === "fr" ? "Email g\xE9n\xE9rique" : "Generic email");
-    html += renderEmailTemplateEditor("prospection", currentLang === "fr" ? "Prospection" : "Prospecting");
-    html += '<button class="btn btn-primary" onclick="commitEmailTemplates()">' + t("save") + "</button>";
-    html += "</div>";
-    html += '<div class="settings-section">';
-    html += "<h3>" + (currentLang === "fr" ? "Automatisation (avanc\xE9)" : "Automation (advanced)") + "</h3>";
-    html += '<p class="settings-hint">' + (currentLang === "fr" ? "Optionnel : envoyez automatiquement chaque action (email, relance, contrat) vers un service externe (ex. n8n, Power Automate) qui se chargera de l\u2019envoi r\xE9el. Laissez vide pour continuer \xE0 utiliser uniquement votre client mail (mailto)." : "Optional: forward each action to an external service (e.g. n8n, Power Automate) that handles real sending. Leave empty to keep using your mail client only (mailto).") + "</p>";
-    html += '<div class="add-form">';
-    html += '<input id="webhook-url-input" type="text" placeholder="https://votre-service.exemple.com/webhook" value="' + sanitize(getWebhookUrl()) + '" style="flex:1;min-width:300px;">';
-    html += '<button class="btn btn-primary" onclick="commitWebhookUrl()">' + t("save") + "</button>";
-    html += "</div>";
-    html += '<p class="settings-hint" style="margin-top:10px;">' + (currentLang === "fr" ? "Colonnes de file d\u2019attente (Email_Status, Email_Sujet, Email_Corps, Email_Destinataire) absentes sur CRM_Comptes ? Forcez leur cr\xE9ation :" : "Queue columns (Email_Status, Email_Sujet, Email_Corps, Email_Destinataire) missing on CRM_Comptes? Force creation:") + "</p>";
-    html += '<button class="btn btn-secondary" onclick="retryEmailQueueMigration()">' + (currentLang === "fr" ? "V\xE9rifier / cr\xE9er les colonnes" : "Check / create columns") + "</button>";
     html += "</div>";
     html += '<div class="settings-section">';
     html += "<h3>" + t("mappingConfig") + "</h3>";
@@ -4246,15 +3782,6 @@
       rgpdExport: "Exporter les donn\xE9es du contact",
       rgpdDelete: "Supprimer d\xE9finitivement ce contact",
       rgpdNotice: "Les donn\xE9es de contact (nom, email, t\xE9l\xE9phone) sont conserv\xE9es pour la gestion de la relation commerciale. Conform\xE9ment au RGPD, la personne concern\xE9e peut demander l\u2019acc\xE8s, la rectification ou la suppression de ses donn\xE9es.",
-      actionCall: "Appeler",
-      actionEmail: "Envoyer un email",
-      actionContract: "Envoyer le contrat",
-      actionRelance: "Relancer",
-      noContact: "Aucun contact enregistr\xE9 sur cette fiche. Ajoutez un contact dans l\u2019onglet Contacts.",
-      noPhone: "Ce contact n\u2019a pas de num\xE9ro de t\xE9l\xE9phone renseign\xE9.",
-      noEmail: "Ce contact n\u2019a pas d\u2019adresse email renseign\xE9e.",
-      chooseContact: "Choisir un contact",
-      actionLogged: "Action enregistr\xE9e dans l\u2019historique.",
       settingsTitle: "Param\xE8tres",
       settingsSubtitle: "Personnalisez les colonnes du pipeline et le mapping des tables",
       kanbanColumnsConfig: "Colonnes du pipeline (Kanban)",
@@ -4456,17 +3983,12 @@
     addNextActionDraft,
     cancelCrmCommentEdit,
     clearRelance,
-    clearSelectedComptes,
     closeAllPopups,
     closeModal,
     commitAccountTypes,
-    commitEmailTemplates,
     commitKanbanHideClientDays,
     commitKanbanStatuses,
     commitNextActions,
-    commitWebhookUrl,
-    confirmBulkAction,
-    confirmBulkQueue,
     createCompte,
     deleteCompte,
     deleteContact,
@@ -4476,7 +3998,6 @@
     deleteEquipeMember,
     downloadContractFile,
     editCrmComment,
-    executeContactAction,
     exportComptesToCsv,
     exportContactData,
     handleCsvImport,
@@ -4499,7 +4020,6 @@
     removeKanbanStatusDraft,
     removeNextActionDraft,
     renderTableView,
-    retryEmailQueueMigration,
     rgpdDeleteContact,
     saveCompteFromModal,
     saveCrmComment,
@@ -4515,17 +4035,12 @@
     sortTable,
     switchModalTab,
     switchTab,
-    toggleCompteSelection,
     toggleCrmTask,
     toggleModalExpand,
-    toggleSelectAllComptes,
-    triggerBulkAction,
-    triggerContactAction,
     triggerCsvImport,
     triggerExcelImport,
     updateAccountTypeDraftColor,
     updateAccountTypeDraftLabel,
-    updateEmailTemplateDraft,
     updateFileLabel,
     updateKanbanStatusDraft,
     updateKanbanStatusFlag,

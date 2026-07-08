@@ -1,6 +1,6 @@
-// Vue Liste : recherche, tri, filtres avancés, sélection multiple.
+// Vue Liste : recherche, tri, filtres avancés.
 
-import { comptes, equipe, selectedCompteIds, deselectComptes, isOwner } from '../state.js';
+import { comptes, equipe, isOwner } from '../state.js';
 import { sanitize, formatAmount, capitalize } from '../utils/format.js';
 import { formatDate } from '../utils/dates.js';
 import { isRelanceOverdue } from '../data/filtering.js';
@@ -41,46 +41,6 @@ function populateTableFilterOptions() {
     respSelect.innerHTML = html2;
     respSelect.value = currentRespVal;
   }
-}
-
-export function toggleCompteSelection(compteId, checked) {
-  var idx = selectedCompteIds.indexOf(compteId);
-  if (checked && idx === -1) selectedCompteIds.push(compteId);
-  else if (!checked && idx !== -1) selectedCompteIds.splice(idx, 1);
-  renderBulkActionsBar();
-  updateSelectAllCheckboxState();
-}
-
-export function toggleSelectAllComptes(checked, visibleIds) {
-  if (checked) {
-    visibleIds.forEach(function(id) { if (selectedCompteIds.indexOf(id) === -1) selectedCompteIds.push(id); });
-  } else {
-    deselectComptes(visibleIds);
-  }
-  renderTableView();
-}
-
-function updateSelectAllCheckboxState() {
-  var selectAllCb = document.getElementById('select-all-comptes');
-  if (!selectAllCb) return;
-  var rowCbs = document.querySelectorAll('.compte-row-checkbox');
-  var allChecked = rowCbs.length > 0 && Array.prototype.every.call(rowCbs, function(cb) { return cb.checked; });
-  selectAllCb.checked = allChecked;
-}
-
-function renderBulkActionsBar() {
-  var bar = document.getElementById('table-bulk-bar');
-  if (!bar) return;
-  if (selectedCompteIds.length === 0) { bar.innerHTML = ''; bar.classList.add('hidden'); return; }
-  bar.classList.remove('hidden');
-  var count = selectedCompteIds.length;
-  var html = '<div class="bulk-bar">';
-  html += '<span class="bulk-bar-count">' + count + ' ' + (currentLang === 'fr' ? (count > 1 ? 'fiches sélectionnées' : 'fiche sélectionnée') : (count > 1 ? 'records selected' : 'record selected')) + '</span>';
-  html += '<button class="btn-action" onclick="triggerBulkAction(\'email\')">✉️ ' + (currentLang === 'fr' ? 'Envoyer un email groupé' : 'Send bulk email') + '</button>';
-  html += '<button class="btn-action" onclick="triggerBulkAction(\'relance\')">⏰ ' + (currentLang === 'fr' ? 'Relancer en masse' : 'Bulk follow-up') + '</button>';
-  html += '<button class="link-btn" onclick="clearSelectedComptes(); renderTableView();">' + (currentLang === 'fr' ? 'Annuler la sélection' : 'Clear selection') + '</button>';
-  html += '</div>';
-  bar.innerHTML = html;
 }
 
 export function renderTableView() {
@@ -133,12 +93,9 @@ export function renderTableView() {
 
   function sortIcon(field) { return tableSortField === field ? (tableSortAsc ? ' ▲' : ' ▼') : ' ⇅'; }
   var thStyle = 'cursor:pointer;user-select:none;';
-  var visibleIds = filtered.map(function(c) { return c.id; });
-  var allVisibleSelected = visibleIds.length > 0 && visibleIds.every(function(id) { return selectedCompteIds.indexOf(id) !== -1; });
 
   var html = '<table class="data-table">';
   html += '<thead><tr>';
-  html += '<th style="width:32px;"><input type="checkbox" id="select-all-comptes" ' + (allVisibleSelected ? 'checked' : '') + ' onchange="toggleSelectAllComptes(this.checked, ' + JSON.stringify(visibleIds) + ')"></th>';
   html += '<th style="' + thStyle + '" onclick="sortTable(\'Name\')">' + t('colName') + sortIcon('Name') + '</th>';
   html += '<th style="' + thStyle + '" onclick="sortTable(\'Type\')">' + t('colType') + sortIcon('Type') + '</th>';
   html += '<th style="' + thStyle + '" onclick="sortTable(\'Status\')">' + t('colStatus') + sortIcon('Status') + '</th>';
@@ -154,9 +111,7 @@ export function renderTableView() {
   for (var i = 0; i < filtered.length; i++) {
     var c = filtered[i];
     var relanceLate = isRelanceOverdue(c);
-    var isChecked = selectedCompteIds.indexOf(c.id) !== -1;
-    html += '<tr class="clickable-row ' + (isChecked ? 'row-selected' : '') + '">';
-    html += '<td onclick="event.stopPropagation();"><input type="checkbox" class="compte-row-checkbox" ' + (isChecked ? 'checked' : '') + ' onchange="toggleCompteSelection(' + c.id + ', this.checked)"></td>';
+    html += '<tr class="clickable-row">';
     html += '<td onclick="openEditCompteModal(' + c.id + ')"><strong>' + sanitize(c.Name) + '</strong></td>';
     html += '<td onclick="openEditCompteModal(' + c.id + ')"><span class="type-badge type-' + c.Type + '">' + getAccountTypeLabel(c.Type) + '</span></td>';
     html += '<td onclick="openEditCompteModal(' + c.id + ')"><span class="status-badge" style="background:' + getStatusColor(c.Status) + '22;color:' + getStatusColor(c.Status) + ';">● ' + sanitize(getStatusLabel(c.Status)) + '</span></td>';
@@ -171,12 +126,10 @@ export function renderTableView() {
     html += '</td></tr>';
   }
   if (filtered.length === 0) {
-    html += '<tr><td colspan="11" style="text-align:center;color:#94a3b8;padding:24px;">' + t('noComptes') + '</td></tr>';
+    html += '<tr><td colspan="10" style="text-align:center;color:#94a3b8;padding:24px;">' + t('noComptes') + '</td></tr>';
   }
   html += '</tbody></table>';
   container.innerHTML = html;
-
-  renderBulkActionsBar();
 }
 
 export function setTableFilterTypes(types) {

@@ -419,43 +419,6 @@ export async function addEquipeRole(roleName) {
   }
 }
 
-// --- EMAIL TEMPLATES (relance, contrat, générique — personnalisables dans Paramètres) ---
-// Variables disponibles dans les modèles : {contact}, {compte}, {responsable}, {montant}
-
-var defaultEmailTemplates = {
-  relance: {
-    subject: 'Suivi de notre échange — {compte}',
-    body: 'Bonjour {contact},\n\nJe me permets de revenir vers vous au sujet de {compte}.\nN’hésitez pas à me faire savoir si vous avez des questions.\n\nBien cordialement,\n{responsable}'
-  },
-  contrat: {
-    subject: 'Votre contrat — {compte}',
-    body: 'Bonjour {contact},\n\nVeuillez trouver ci-joint le contrat pour {compte}.\nJe reste disponible pour toute question.\n\nBien cordialement,\n{responsable}'
-  },
-  generique: {
-    subject: '{compte}',
-    body: 'Bonjour {contact},\n\n\n\nBien cordialement,\n{responsable}'
-  },
-  prospection: {
-    subject: 'Présentation — {compte}',
-    body: 'Bonjour {contact},\n\nJe me permets de vous présenter notre offre, qui pourrait intéresser {compte}.\nN’hésitez pas à me faire savoir si vous souhaitez échanger.\n\nBien cordialement,\n{responsable}'
-  }
-};
-
-var customEmailTemplates = null;
-export function getEmailTemplates() {
-  return customEmailTemplates || defaultEmailTemplates;
-}
-async function saveEmailTemplates() {
-  await saveSetting('email_templates', JSON.stringify(customEmailTemplates));
-}
-
-export function getWebhookUrl() {
-  return (_settingsCache.webhook_url && _settingsCache.webhook_url.value) || '';
-}
-async function saveWebhookUrl(url) {
-  await saveSetting('webhook_url', url);
-}
-
 // --- SETTINGS HELPERS (CRM_Settings — table clé/valeur) ---
 
 var _settingsCache = {};
@@ -512,9 +475,6 @@ export async function loadSettings() {
     if (_settingsCache.equipe_roles) {
       try { customEquipeRoles = JSON.parse(_settingsCache.equipe_roles.value); } catch (e) {}
     }
-    if (_settingsCache.email_templates) {
-      try { customEmailTemplates = JSON.parse(_settingsCache.email_templates.value); } catch (e) {}
-    }
   } catch (e) {
     console.log('[CRM] CRM_Parametres not available yet');
   }
@@ -534,41 +494,6 @@ async function saveSetting(key, value) {
     console.error('[CRM] Error saving setting:', e);
     throw e;
   }
-}
-
-export async function commitWebhookUrl() {
-  var url = getVal('webhook-url-input', '').trim();
-  await saveWebhookUrl(url);
-  showToast(currentLang === 'fr' ? 'Webhook enregistré' : 'Webhook saved', 'success');
-}
-
-// --- ÉDITEUR DE MODÈLES EMAIL (Paramètres) ---
-
-var draftEmailTemplates = null;
-
-function renderEmailTemplateEditor(key, label) {
-  if (!draftEmailTemplates) draftEmailTemplates = JSON.parse(JSON.stringify(getEmailTemplates()));
-  var tpl = draftEmailTemplates[key];
-  var html = '<div class="email-template-block">';
-  html += '<h4>' + sanitize(label) + '</h4>';
-  html += '<label class="form-field"><span>' + (currentLang === 'fr' ? 'Sujet' : 'Subject') + '</span>';
-  html += '<input type="text" value="' + sanitize(tpl.subject) + '" onchange="updateEmailTemplateDraft(\'' + key + '\', \'subject\', this.value)"></label>';
-  html += '<label class="form-field"><span>' + (currentLang === 'fr' ? 'Corps du message' : 'Body') + '</span>';
-  html += '<textarea rows="4" onchange="updateEmailTemplateDraft(\'' + key + '\', \'body\', this.value)">' + sanitize(tpl.body) + '</textarea></label>';
-  html += '</div>';
-  return html;
-}
-
-export function updateEmailTemplateDraft(key, field, value) {
-  if (!draftEmailTemplates) draftEmailTemplates = JSON.parse(JSON.stringify(getEmailTemplates()));
-  draftEmailTemplates[key][field] = value;
-}
-
-export async function commitEmailTemplates() {
-  if (!draftEmailTemplates) return;
-  customEmailTemplates = draftEmailTemplates;
-  await saveEmailTemplates();
-  showToast(currentLang === 'fr' ? 'Modèles enregistrés' : 'Templates saved', 'success');
 }
 
 // --- VUE PARAMÈTRES (rendu de l'onglet) ---
@@ -681,33 +606,6 @@ export function renderSettingsView() {
   html += '<button class="btn btn-primary" onclick="addCustomField()">+ ' + (currentLang === 'fr' ? 'Ajouter le champ' : 'Add field') + '</button>';
   html += '</div>';
   html += '<p class="settings-hint">' + (currentLang === 'fr' ? 'Le champ sera visible et modifiable directement dans la table Grist correspondante (le widget n’affiche pour le moment que ses champs prédéfinis).' : 'The field will be visible and editable directly in the corresponding Grist table.') + '</p>';
-  html += '</div>';
-
-  html += '<div class="settings-section">';
-  html += '<h3>' + (currentLang === 'fr' ? 'Modèles d’email' : 'Email templates') + '</h3>';
-  html += '<p class="settings-hint">' + (currentLang === 'fr'
-    ? 'Personnalisez le sujet et le corps des emails ouverts par les boutons d’action. Variables disponibles : <code>{contact}</code>, <code>{compte}</code>, <code>{responsable}</code>, <code>{montant}</code>.'
-    : 'Customize the subject and body opened by the action buttons. Available variables: <code>{contact}</code>, <code>{compte}</code>, <code>{responsable}</code>, <code>{montant}</code>.') + '</p>';
-  html += renderEmailTemplateEditor('relance', currentLang === 'fr' ? 'Relance' : 'Follow-up');
-  html += renderEmailTemplateEditor('contrat', currentLang === 'fr' ? 'Envoi de contrat' : 'Send contract');
-  html += renderEmailTemplateEditor('generique', currentLang === 'fr' ? 'Email générique' : 'Generic email');
-  html += renderEmailTemplateEditor('prospection', currentLang === 'fr' ? 'Prospection' : 'Prospecting');
-  html += '<button class="btn btn-primary" onclick="commitEmailTemplates()">' + t('save') + '</button>';
-  html += '</div>';
-
-  html += '<div class="settings-section">';
-  html += '<h3>' + (currentLang === 'fr' ? 'Automatisation (avancé)' : 'Automation (advanced)') + '</h3>';
-  html += '<p class="settings-hint">' + (currentLang === 'fr'
-    ? 'Optionnel : envoyez automatiquement chaque action (email, relance, contrat) vers un service externe (ex. n8n, Power Automate) qui se chargera de l’envoi réel. Laissez vide pour continuer à utiliser uniquement votre client mail (mailto).'
-    : 'Optional: forward each action to an external service (e.g. n8n, Power Automate) that handles real sending. Leave empty to keep using your mail client only (mailto).') + '</p>';
-  html += '<div class="add-form">';
-  html += '<input id="webhook-url-input" type="text" placeholder="https://votre-service.exemple.com/webhook" value="' + sanitize(getWebhookUrl()) + '" style="flex:1;min-width:300px;">';
-  html += '<button class="btn btn-primary" onclick="commitWebhookUrl()">' + t('save') + '</button>';
-  html += '</div>';
-  html += '<p class="settings-hint" style="margin-top:10px;">' + (currentLang === 'fr'
-    ? 'Colonnes de file d’attente (Email_Status, Email_Sujet, Email_Corps, Email_Destinataire) absentes sur CRM_Comptes ? Forcez leur création :'
-    : 'Queue columns (Email_Status, Email_Sujet, Email_Corps, Email_Destinataire) missing on CRM_Comptes? Force creation:') + '</p>';
-  html += '<button class="btn btn-secondary" onclick="retryEmailQueueMigration()">' + (currentLang === 'fr' ? 'Vérifier / créer les colonnes' : 'Check / create columns') + '</button>';
   html += '</div>';
 
   html += '<div class="settings-section">';

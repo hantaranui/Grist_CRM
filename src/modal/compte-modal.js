@@ -77,16 +77,6 @@ function renderCompteModal(compte) {
   html += '</div>';
   html += '</div>';
 
-  html += '<div class="modal-actions-bar">';
-  html += '<button class="btn-action" onclick="triggerContactAction(' + compte.id + ', \'call\')">📞 ' + t('actionCall') + '</button>';
-  html += '<button class="btn-action" onclick="triggerContactAction(' + compte.id + ', \'email\')">✉️ ' + t('actionEmail') + '</button>';
-  html += '<button class="btn-action" onclick="triggerContactAction(' + compte.id + ', \'contract\')">📄 ' + t('actionContract') + '</button>';
-  html += '<button class="btn-action" onclick="triggerContactAction(' + compte.id + ', \'relance\')">⏰ ' + t('actionRelance') + '</button>';
-  if (compte.Type === 'prospect') {
-    html += '<button class="btn-action" onclick="triggerContactAction(' + compte.id + ', \'prospection\')">📣 ' + (currentLang === 'fr' ? 'Envoyer la présentation' : 'Send presentation') + '</button>';
-  }
-  html += '</div>';
-
   html += '<div class="modal-tabs">';
   ['fiche', 'info', 'contacts', 'contrats', 'comments', 'tasks'].forEach(function(tab) {
     var labels = {
@@ -135,9 +125,7 @@ function buildStatusOptions(selectedKey) {
 // --- Fiche (lecture seule) ---
 function ficheRow(label, value, isLink) {
   var display = value ? sanitize(value) : '<span class="fiche-row-empty">—</span>';
-  if (value && isLink === 'tel') display = '<a href="tel:' + sanitize(value.replace(/\s+/g, '')) + '" class="fiche-link">📞 ' + sanitize(value) + '</a>';
-  else if (value && isLink === 'mail') display = '<a href="mailto:' + sanitize(value) + '" class="fiche-link">✉️ ' + sanitize(value) + '</a>';
-  else if (value && isLink === 'web') {
+  if (value && isLink === 'web') {
     var href = value.indexOf('http') === 0 ? value : 'https://' + value;
     display = '<a href="' + sanitize(href) + '" target="_blank" rel="noopener" class="fiche-link">🌐 ' + sanitize(value) + '</a>';
   }
@@ -173,8 +161,8 @@ function renderFicheTab(compte) {
 
   html += ficheCard('👤', fr ? 'Contact principal' : 'Primary contact',
     ficheRow(fr ? 'Nom' : 'Name', primaryContact ? primaryContact.Name : '') +
-    ficheRow(fr ? 'Email' : 'Email', primaryContact ? primaryContact.Email : '', 'mail') +
-    ficheRow(fr ? 'Téléphone' : 'Phone', primaryContact ? primaryContact.Phone : '', 'tel') +
+    ficheRow(fr ? 'Email' : 'Email', primaryContact ? primaryContact.Email : '') +
+    ficheRow(fr ? 'Téléphone' : 'Phone', primaryContact ? primaryContact.Phone : '') +
     ficheRow(t('fieldWebsite'), compte.Website, 'web')
   );
 
@@ -529,12 +517,6 @@ function renderTasksTab(compte) {
     html += '<div class="sub-item-main">';
     html += '<label class="task-check"><input type="checkbox" ' + (tsk.Status === 'fait' ? 'checked' : '') + ' onchange="toggleCrmTask(' + tsk.id + ', ' + compte.id + ', this.checked)"> <span>' + sanitize(tsk.Title) + '</span></label>';
     html += '<div class="sub-item-detail">' + (tsk.Due_Date ? formatDate(tsk.Due_Date) : t('noDate')) + (tsk.Assignee ? ' · ' + sanitize(getEquipeMemberName(tsk.Assignee)) : '') + '</div>';
-    html += '<div class="task-mini-actions">';
-    html += '<button class="btn-action-mini" title="' + t('actionCall') + '" onclick="triggerContactAction(' + compte.id + ', \'call\')">📞</button>';
-    html += '<button class="btn-action-mini" title="' + t('actionEmail') + '" onclick="triggerContactAction(' + compte.id + ', \'email\')">✉️</button>';
-    html += '<button class="btn-action-mini" title="' + t('actionContract') + '" onclick="triggerContactAction(' + compte.id + ', \'contract\')">📄</button>';
-    html += '<button class="btn-action-mini" title="' + t('actionRelance') + '" onclick="triggerContactAction(' + compte.id + ', \'relance\')">⏰</button>';
-    html += '</div>';
     html += '</div>';
     if (isOwner) html += '<div class="sub-item-actions"><button class="btn-icon" onclick="deleteCrmTask(' + tsk.id + ', ' + compte.id + ')" title="' + t('delete') + '">🗑️</button></div>';
     html += '</div>';

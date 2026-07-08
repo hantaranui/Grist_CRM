@@ -9,9 +9,8 @@ import { getTextColorForBackground } from './utils/colors.js';
 import {
   comptes, contacts, contracts, equipe, crmComments, crmTasks, categories, tags, activityLog,
   currentFilterType, currentFilterPriority, currentFilterCategory, currentFilterTag,
-  kanbanSearch, kanbanShowAll, isOwner, isEditor, currentUserEmail, currentTab, selectedCompteIds,
-  setRole, setCurrentUserEmail, setCurrentFilterType, setKanbanSearchState, setKanbanShowAllState, setCurrentTab,
-  clearSelectedComptes, deselectComptes
+  kanbanSearch, kanbanShowAll, isOwner, isEditor, currentUserEmail, currentTab,
+  setRole, setCurrentUserEmail, setCurrentFilterType, setKanbanSearchState, setKanbanShowAllState, setCurrentTab
 } from './state.js';
 import {
   COMPTES_TABLE, CONTACTS_TABLE, CONTRATS_TABLE, COMMENTAIRES_TABLE, TACHES_TABLE, EQUIPE_TABLE,
@@ -19,7 +18,7 @@ import {
   DEFAULT_COMPTES_TABLE, DEFAULT_CONTACTS_TABLE, DEFAULT_CONTRATS_TABLE, DEFAULT_EQUIPE_TABLE
 } from './config/tables.js';
 import { columnMapping, getColumnName, setField } from './config/column-mapping.js';
-import { syncChoiceColumnOptions, migrateEmailQueueColumns, retryEmailQueueMigration, ensureTables } from './data/schema.js';
+import { syncChoiceColumnOptions, ensureTables } from './data/schema.js';
 import { loadAllData, logActivity } from './data/load.js';
 import {
   getContactsForCompte, getContractsForCompte, getCommentsForCompte, getTasksForCompte, getCompteById,
@@ -35,14 +34,12 @@ import { addContract, downloadContractFile, updateFileLabel, deleteContract } fr
 import { addCrmComment, deleteCrmComment, editCrmComment, cancelCrmCommentEdit, saveCrmComment } from './crud/comments.js';
 import { addCrmTask, clearRelance, toggleCrmTask, deleteCrmTask } from './crud/tasks.js';
 import { buildEquipeRoleOptions, handleEquipeRoleSelectChange, addEquipeMember, deleteEquipeMember } from './crud/equipe.js';
-import { openExternalLink, triggerContactAction, executeContactAction } from './actions/contact-actions.js';
-import { triggerBulkAction, confirmBulkQueue, confirmBulkAction } from './actions/bulk-actions.js';
 import {
   renderKanbanView, renderCompteCard, onKanbanDragStart, onKanbanDragOver, onKanbanDragLeave,
   onKanbanDrop, setKanbanSearch, setKanbanShowAll, setFilterType
 } from './views/kanban.js';
 import {
-  renderTableView, sortTable, toggleCompteSelection, toggleSelectAllComptes,
+  renderTableView, sortTable,
   setTableFilterTypes, setTableFilterPriorities
 } from './views/table.js';
 export { renderTableView };
@@ -69,14 +66,13 @@ import {
   onStatusDragStart, onStatusDragOver, onStatusDragEnd, onStatusDrop,
   updateKanbanStatusDraft, updateKanbanStatusFlag, addKanbanStatusDraft, removeKanbanStatusDraft, commitKanbanStatuses,
   getEquipeRoles, addEquipeRole,
-  getEmailTemplates, updateEmailTemplateDraft, commitEmailTemplates,
-  getWebhookUrl, commitWebhookUrl, loadSettings,
+  loadSettings,
   renderSettingsView, addCustomField
 } from './settings/settings-domain.js';
 export {
   getAccountTypes, getAccountTypeLabel, getNextActions, getNextActionLabel, getNextActionReminderDays,
   getKanbanStatuses, getStatusLabel, getStatusColor, getKanbanHideClientDays,
-  getEquipeRoles, addEquipeRole, getEmailTemplates, getWebhookUrl, renderSettingsView
+  getEquipeRoles, addEquipeRole, renderSettingsView
 };
 export {
   editModalActiveTab, setEditModalActiveTab, editModalDraft, clearEditModalDraft,
@@ -182,15 +178,6 @@ var i18n = {
     rgpdExport: 'Exporter les données du contact',
     rgpdDelete: 'Supprimer définitivement ce contact',
     rgpdNotice: 'Les données de contact (nom, email, téléphone) sont conservées pour la gestion de la relation commerciale. Conformément au RGPD, la personne concernée peut demander l\u2019accès, la rectification ou la suppression de ses données.',
-    actionCall: 'Appeler',
-    actionEmail: 'Envoyer un email',
-    actionContract: 'Envoyer le contrat',
-    actionRelance: 'Relancer',
-    noContact: 'Aucun contact enregistré sur cette fiche. Ajoutez un contact dans l\u2019onglet Contacts.',
-    noPhone: 'Ce contact n\u2019a pas de numéro de téléphone renseigné.',
-    noEmail: 'Ce contact n\u2019a pas d\u2019adresse email renseignée.',
-    chooseContact: 'Choisir un contact',
-    actionLogged: 'Action enregistrée dans l\u2019historique.',
     settingsTitle: 'Paramètres',
     settingsSubtitle: 'Personnalisez les colonnes du pipeline et le mapping des tables',
     kanbanColumnsConfig: 'Colonnes du pipeline (Kanban)',
@@ -407,21 +394,20 @@ if (!isInsideGrist()) {
 Object.assign(window, {
   addAccountTypeDraft, addContact, addContract, addCrmComment, addCrmTask, addCustomField,
   addEquipeMember, addKanbanStatusDraft, addNextActionDraft, cancelCrmCommentEdit, clearRelance,
-  clearSelectedComptes,
-  closeAllPopups, closeModal, commitAccountTypes, commitEmailTemplates, commitKanbanHideClientDays,
-  commitKanbanStatuses, commitNextActions, commitWebhookUrl, confirmBulkAction, confirmBulkQueue, createCompte,
+  closeAllPopups, closeModal, commitAccountTypes, commitKanbanHideClientDays,
+  commitKanbanStatuses, commitNextActions, createCompte,
   deleteCompte, deleteContact, deleteContract, deleteCrmComment, deleteCrmTask, deleteEquipeMember,
-  downloadContractFile, editCrmComment, executeContactAction, exportComptesToCsv,
+  downloadContractFile, editCrmComment, exportComptesToCsv,
   exportContactData, handleCsvImport, handleEquipeRoleSelectChange, handleExcelImport,
   hideAddressSuggestions, onAddressStreetInput, onKanbanDragLeave, onKanbanDragOver,
   onKanbanDragStart, onKanbanDrop, onStatusDragEnd, onStatusDragOver, onStatusDragStart, onStatusDrop,
   openEditCompteModal, recalcRelanceDate, refreshNextActionOptions, removeAccountTypeDraft,
-  removeKanbanStatusDraft, removeNextActionDraft, renderTableView, retryEmailQueueMigration,
+  removeKanbanStatusDraft, removeNextActionDraft, renderTableView,
   rgpdDeleteContact, saveCompteFromModal, saveCrmComment, selectAddressSuggestion,
   setCarteFilterDepartement, setCarteFilterType, setCarteMetric, setCarteMode, setContactConsent,
   setFilterType, setKanbanSearch, setKanbanShowAll, sortTable, switchModalTab, switchTab,
-  toggleCompteSelection, toggleCrmTask, toggleModalExpand, toggleSelectAllComptes, triggerBulkAction,
-  triggerContactAction, triggerCsvImport, triggerExcelImport, updateAccountTypeDraftColor,
-  updateAccountTypeDraftLabel, updateEmailTemplateDraft, updateFileLabel, updateKanbanStatusDraft,
+  toggleCrmTask, toggleModalExpand,
+  triggerCsvImport, triggerExcelImport, updateAccountTypeDraftColor,
+  updateAccountTypeDraftLabel, updateFileLabel, updateKanbanStatusDraft,
   updateKanbanStatusFlag, updateNextActionDraftDays, updateNextActionDraftLabel
 });

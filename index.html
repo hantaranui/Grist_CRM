@@ -117,30 +117,6 @@
     }
     .file-input-label:hover { border-color: var(--color-accent-cyan); }
 
-    /* ===== ACTION BUTTONS (Appeler / Email / Contrat / Relancer) ===== */
-    .modal-actions-bar { display: flex; gap: 8px; flex-wrap: wrap; padding: 12px 22px; border-bottom: 2px solid var(--color-bg-soft); }
-    .btn-action {
-      padding: 8px 14px; border: 2px solid var(--color-accent-cyan); border-radius: var(--radius-md);
-      background: white; color: var(--color-primary); font-family: inherit; font-size: 13px; font-weight: 700;
-      cursor: pointer; transition: all 0.15s;
-    }
-    .btn-action:hover { background: var(--color-accent-cyan); color: white; }
-    .task-mini-actions { display: flex; gap: 4px; margin-top: 6px; }
-    .btn-action-mini {
-      background: white; border: 1.5px solid var(--color-border); border-radius: 8px; cursor: pointer;
-      font-size: 13px; padding: 3px 7px; transition: all 0.15s;
-    }
-    .btn-action-mini:hover { border-color: var(--color-accent-cyan); background: var(--color-bg-soft); }
-    .contact-choice-item { cursor: pointer; }
-    .contact-choice-item:hover { background: var(--color-accent-mint); }
-    .email-template-block { margin-bottom: 16px; padding: 12px; background: var(--color-bg-soft); border-radius: var(--radius-md); }
-    .email-template-block h4 { font-size: 14px; margin-bottom: 8px; }
-    .email-template-block .form-field { margin-bottom: 8px; }
-    .email-template-block .form-field span { font-size: 12px; font-weight: 700; color: var(--color-text-muted); display: block; margin-bottom: 3px; }
-    .email-template-block input, .email-template-block textarea {
-      width: 100%; padding: 8px 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 13px; font-family: inherit;
-    }
-
     /* ===== TYPE / PRIORITY BADGES ===== */
     .type-badge {
       display: inline-block; padding: 3px 9px; border-radius: 12px;
@@ -264,13 +240,6 @@
     .data-table td { padding: 11px 13px; border-bottom: 1px solid var(--color-bg-soft); font-size: 14px; }
     .clickable-row { cursor: pointer; transition: background 0.1s; }
     .clickable-row:hover { background: var(--color-bg-soft); }
-    .row-selected { background: var(--color-accent-mint); }
-    .bulk-bar {
-      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-      background: white; border: 2px solid var(--color-primary); border-radius: var(--radius-md);
-      padding: 10px 16px; margin-bottom: 14px;
-    }
-    .bulk-bar-count { font-weight: 700; font-size: 14px; margin-right: 6px; }
 
     /* ===== RELANCES ===== */
     .relance-group { margin-bottom: 20px; }
@@ -527,7 +496,6 @@
         <select id="table-filter-status" onchange="renderTableView()"><option value="">Tous statuts</option></select>
         <select id="table-filter-responsible" onchange="renderTableView()"><option value="">Tous responsables</option></select>
       </div>
-      <div id="table-bulk-bar" class="hidden"></div>
       <div id="table-view"></div>
     </div>
 
@@ -577,6 +545,6 @@
   <div id="modal-container" class="hidden"></div>
   <div id="toast-container"></div>
 
-  <script src="widget.js?t=20260707e"></script>
+  <script src="widget.js?t=20260707f"></script>
 </body>
 </html>

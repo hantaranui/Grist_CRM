@@ -29,19 +29,6 @@ export var currentUserEmail = '';
 
 export var currentTab = 'kanban';
 
-// Sélection multiple dans la vue Liste (cases à cocher pour actions groupées).
-export var selectedCompteIds = [];
-
-export function clearSelectedComptes() {
-  selectedCompteIds.length = 0;
-}
-
-export function deselectComptes(idsToRemove) {
-  for (var i = selectedCompteIds.length - 1; i >= 0; i--) {
-    if (idsToRemove.indexOf(selectedCompteIds[i]) !== -1) selectedCompteIds.splice(i, 1);
-  }
-}
-
 export function setRole(owner, editor) {
   isOwner = owner;
   isEditor = editor;

@@ -19,12 +19,8 @@
 - **Historique / commentaires** : fil de notes horodatées par fiche, jamais écrasées
 - **Tâches & relances** : tâches liées à un compte, dates de relance avec onglet dédié (en retard / cette semaine / à venir) et indicateur visuel sur les cartes Kanban
 - **Statistiques** : compteurs (total, clients, prospects, anciens, CA, pipeline, relances) et graphiques de répartition
-- **Import / Export** : CSV et **Excel** en import, CSV et PDF en export — accessibles directement en haut de l'écran
+- **Import / Export** : CSV et **Excel** en import, CSV en export — accessibles directement en haut de l'écran
 - **Champs personnalisés** : ajoutez une colonne à la volée sur n'importe quelle table du CRM depuis Paramètres, sans toucher au code
-- **Boutons d'action** (Appeler, Envoyer un email, Envoyer le contrat, Relancer) : sur la fiche compte et sur chaque tâche. Ouvrent le client mail/téléphone par défaut (mailto:/tel:) avec sujet et corps pré-remplis ; demandent quel contact utiliser si plusieurs existent ; journalisent chaque action
-- **Modèles d'email personnalisables** : sujet et corps modifiables par type d'action (relance, contrat, générique) depuis Paramètres, avec variables `{contact}`, `{compte}`, `{responsable}`, `{montant}`
-- **Sélection multiple & actions groupées** : dans la vue Liste, cochez plusieurs fiches pour envoyer un email groupé ou relancer en masse — sans webhook, un seul brouillon Bcc générique s'ouvre (destinataires invisibles entre eux) ; avec un webhook configuré, chaque destinataire reçoit un e-mail personnalisé et séparé via n8n/Power Automate
-- **Webhook (avancé)** : URL optionnelle configurable dans Paramètres pour relayer chaque action (individuelle ou groupée) vers un service externe (n8n, Power Automate) en vue d'un envoi automatisé réel — voir [EMAIL-AUTOMATISATION-CRM.md](EMAIL-AUTOMATISATION-CRM.md)
 - **Filtres avancés dans la Liste** : Type, Statut et Responsable, en plus de la recherche libre
 - **RGPD** : consentement par contact (avec date), export des données d'un contact (portabilité), suppression définitive (droit à l'oubli), confirmation systématique avant toute suppression
 - **🆕 Système de mapping de colonnes** : utilisez vos propres tables et colonnes Grist existantes (voir [GUIDE_MAPPING.md](GUIDE_MAPPING.md))
@@ -88,10 +84,6 @@ grist-crm-widget/
 ├── package.json     # Métadonnées
 ├── vercel.json       # Configuration Vercel (headers iframe)
 ├── GUIDE_MAPPING.md  # Guide du mapping de colonnes
-├── EMAIL-AUTOMATISATION-CRM.md   # Guide d'envoi automatisé via n8n
-├── n8n-grist-crm-email.json         # Workflow n8n — SMTP générique
-├── n8n-grist-crm-email-gmail.json   # Workflow n8n — Gmail
-├── n8n-grist-crm-email-outlook.json # Workflow n8n — Outlook / Microsoft 365
 └── README.md
 ```
 

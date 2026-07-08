@@ -9,7 +9,6 @@ import {
 import { loadColumnMapping } from '../config/column-mapping.js';
 import { getDepartementFromZip } from '../utils/geo.js';
 import { showToast, t } from '../app.js';
-import { loadAllData } from './load.js';
 
 // Synchronise la liste de choix (widgetOptions.choices) d'une colonne Grist de type Choice,
 // pour que les valeurs personnalisées (types de comptes, étapes du pipeline) apparaissent
@@ -26,52 +25,6 @@ export async function syncChoiceColumnOptions(tableName, columnName, items) {
     ]);
   } catch (e) {
     console.error('[CRM] Échec synchronisation des choix pour ' + tableName + '.' + columnName + ' :', e.message);
-  }
-}
-
-// Ajoute les colonnes Email_Status/Email_Sujet/Email_Corps/Email_Destinataire sur CRM_Comptes
-// si elles n'existent pas encore (documents créés avant cette fonctionnalité).
-// Retourne un résumé { added: [...], failed: [{field, error}], alreadyPresent: [...] } pour affichage.
-export async function migrateEmailQueueColumns() {
-  var result = { added: [], failed: [], alreadyPresent: [] };
-  var fields = ['Email_Status', 'Email_Sujet', 'Email_Corps', 'Email_Destinataire'];
-  try {
-    var compteColsEmail = Object.keys(await grist.docApi.fetchTable(COMPTES_TABLE));
-    console.log('[CRM] Colonnes ' + COMPTES_TABLE + ' existantes :', compteColsEmail);
-    for (var i = 0; i < fields.length; i++) {
-      var field = fields[i];
-      if (compteColsEmail.indexOf(field) !== -1) {
-        result.alreadyPresent.push(field);
-        continue;
-      }
-      try {
-        await grist.docApi.applyUserActions([['AddColumn', COMPTES_TABLE, field, { type: 'Text' }]]);
-        console.log('[CRM] ' + field + ' ajouté à ' + COMPTES_TABLE);
-        result.added.push(field);
-      } catch (eField) {
-        console.error('[CRM] Échec ajout ' + field + ' :', eField.message);
-        result.failed.push({ field: field, error: eField.message });
-      }
-    }
-  } catch (e) {
-    console.error('[CRM] Migration file d’attente email ignorée (fetchTable a échoué) :', e.message);
-    result.failed.push({ field: 'fetchTable', error: e.message });
-  }
-  return result;
-}
-
-export async function retryEmailQueueMigration() {
-  var result = await migrateEmailQueueColumns();
-  if (result.failed.length > 0) {
-    showToast(
-      'Échec pour : ' + result.failed.map(function(f) { return f.field + ' (' + f.error + ')'; }).join(', '),
-      'error', 8000
-    );
-  } else if (result.added.length > 0) {
-    showToast('Colonnes ajoutées : ' + result.added.join(', '), 'success');
-    await loadAllData();
-  } else {
-    showToast('Toutes les colonnes existent déjà.', 'info');
   }
 }
 
@@ -124,10 +77,6 @@ export async function ensureTables() {
           { id: 'Adresse_Lng', type: 'Numeric' },
           { id: 'Departement', type: 'Text' },
           { id: 'Cree_Le', type: 'Date' },
-          { id: 'Email_Status', type: 'Text' },
-          { id: 'Email_Sujet', type: 'Text' },
-          { id: 'Email_Corps', type: 'Text' },
-          { id: 'Email_Destinataire', type: 'Text' },
           { id: 'Client_Depuis', type: 'Date' }
         ]]
       ]);
@@ -336,7 +285,36 @@ export async function ensureTables() {
       console.log('[CRM] Migration Site_Web/Adresse ignorée :', e.message);
     }
 
-    await migrateEmailQueueColumns();
+    // Migration : suppression de la file d'attente email (fonctionnalité retirée) sur les
+    // documents créés avant sa suppression — colonnes de CRM_Comptes et réglages associés.
+    try {
+      var compteColsEmailCleanup = Object.keys(await grist.docApi.fetchTable(COMPTES_TABLE));
+      var emailColsToRemove = ['Email_Status', 'Email_Sujet', 'Email_Corps', 'Email_Destinataire'];
+      for (var ec = 0; ec < emailColsToRemove.length; ec++) {
+        if (compteColsEmailCleanup.indexOf(emailColsToRemove[ec]) !== -1) {
+          await grist.docApi.applyUserActions([['RemoveColumn', COMPTES_TABLE, emailColsToRemove[ec]]]);
+          console.log('[CRM] ' + emailColsToRemove[ec] + ' supprimée de ' + COMPTES_TABLE);
+        }
+      }
+    } catch (e) {
+      console.error('[CRM] Nettoyage colonnes email ignoré :', e.message);
+    }
+
+    try {
+      var paramsDataCleanup = await grist.docApi.fetchTable(PARAMETRES_TABLE);
+      if (paramsDataCleanup && paramsDataCleanup.id) {
+        var obsoleteSettingKeys = ['webhook_url', 'email_templates'];
+        var removeSettingActions = [];
+        for (var ps = 0; ps < paramsDataCleanup.id.length; ps++) {
+          if (obsoleteSettingKeys.indexOf(paramsDataCleanup.Cle[ps]) !== -1) {
+            removeSettingActions.push(['RemoveRecord', PARAMETRES_TABLE, paramsDataCleanup.id[ps]]);
+          }
+        }
+        if (removeSettingActions.length) await grist.docApi.applyUserActions(removeSettingActions);
+      }
+    } catch (e) {
+      console.error('[CRM] Nettoyage réglages email ignoré :', e.message);
+    }
 
     try {
       var compteColsClient = Object.keys(await grist.docApi.fetchTable(COMPTES_TABLE));

@@ -20,10 +20,9 @@
 - **Tâches & relances** : tâches liées à un compte, dates de relance avec onglet dédié (en retard / cette semaine / à venir) et indicateur visuel sur les cartes Kanban
 - **Statistiques** : compteurs (total, clients, prospects, anciens, CA, pipeline, relances) et graphiques de répartition
 - **Import / Export** : CSV et **Excel** en import, CSV en export — accessibles directement en haut de l'écran
-- **Champs personnalisés** : ajoutez une colonne à la volée sur n'importe quelle table du CRM depuis Paramètres, sans toucher au code
 - **Filtres avancés dans la Liste** : Type, Statut et Responsable, en plus de la recherche libre
 - **RGPD** : consentement par contact (avec date), export des données d'un contact (portabilité), suppression définitive (droit à l'oubli), confirmation systématique avant toute suppression
-- **🆕 Système de mapping de colonnes** : utilisez vos propres tables et colonnes Grist existantes (voir [GUIDE_MAPPING.md](GUIDE_MAPPING.md))
+- **Tags et Catégories** : listes personnalisables (libellé + couleur) gérées dans Paramètres, avec création à la volée depuis la fiche compte ; la Catégorie dispose aussi d'un filtre dédié dans le Kanban
 
 ---
 
@@ -68,8 +67,12 @@ Le widget nécessite un **accès complet au document** (`Full document access`) 
 ```bash
 git clone <votre-repo>
 cd grist-crm-widget
-python3 -m http.server 8092
+npm run dev
 ```
+
+`npm run dev` lance `dev-server.py` (un serveur HTTP local sans mise en cache) plutôt que
+`python3 -m http.server` : sans en-têtes anti-cache, le navigateur peut continuer à afficher
+une ancienne version d'`index.html`/`widget.js` même après redémarrage du serveur.
 
 Puis dans Grist, utilisez : `http://localhost:8092/index.html`
 
@@ -83,7 +86,7 @@ grist-crm-widget/
 ├── widget.js        # Logique JavaScript (Kanban, Liste, Relances, Stats, RGPD)
 ├── package.json     # Métadonnées
 ├── vercel.json       # Configuration Vercel (headers iframe)
-├── GUIDE_MAPPING.md  # Guide du mapping de colonnes
+├── dev-server.py     # Serveur local de dev (sans cache) — voir npm run dev
 └── README.md
 ```
 
@@ -99,9 +102,7 @@ grist-crm-widget/
 | `CRM_Commentaires` | Fil d'historique / notes horodatées par compte |
 | `CRM_Taches` | Tâches et relances liées à un compte |
 | `CRM_Equipe` | Membres de l'équipe (Responsable de compte, Assigné à une tâche) |
-| `CRM_Categories` / `CRM_Tags` | Filtres transverses optionnels |
-| `CRM_Configuration` | Mapping des colonnes (voir GUIDE_MAPPING.md) |
-| `CRM_Parametres` | Préférences du widget (étapes du pipeline personnalisées, etc.) |
+| `CRM_Parametres` | Préférences du widget (étapes du pipeline, tags, catégories, etc. — toutes personnalisables) |
 | `CRM_JournalActivite` | Journal des actions (création, modification, suppression RGPD) — utile pour la traçabilité |
 
 Toutes ces tables sont visibles et éditables directement dans Grist comme n'importe quelle autre table.
@@ -125,6 +126,5 @@ Ceci constitue une base technique ; la conformité RGPD complète (mentions lég
 
 ## 🔗 Ressources
 
-- [Guide du mapping de colonnes](GUIDE_MAPPING.md)
 - [Grist Custom Widgets Documentation](https://support.getgrist.com/widget-custom/)
 - [Grist Plugin API](https://support.getgrist.com/code/modules/grist_plugin_api/)

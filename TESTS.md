@@ -10,7 +10,7 @@ npm test
 ```
 
 34 tests sur les fonctions utilitaires pures + tests d'intégration ajoutés au fil des
-corrections (voir ci-dessous), soit 86 tests au total, répartis sur 13 fichiers.
+corrections (voir ci-dessous), soit 85 tests au total, répartis sur 12 fichiers.
 
 ## Deux niveaux de test
 
@@ -63,23 +63,21 @@ fichier.
   (`RGPD_Consent`/`RGPD_Consent_Date`) ne sont jamais recréés (régression).
 - **Résultat** : ✅ 3 tests passent.
 
-### Mapping de table jamais relu (`GUIDE_MAPPING.md`)
+### Mapping de table jamais relu (historique — fonctionnalité retirée depuis, voir plus bas)
 
-- **Contexte** : `GUIDE_MAPPING.md` documente un scénario où l'utilisateur remappe le widget
-  sur ses propres tables Grist existantes (ex. `compte_name` → table `Clients` au lieu de
-  `CRM_Comptes`), via la colonne `Nom_Table` de `CRM_Configuration`.
+- **Contexte** : un ancien `GUIDE_MAPPING.md` documentait un scénario où l'utilisateur
+  remappait le widget sur ses propres tables Grist existantes (ex. `compte_name` → table
+  `Clients` au lieu de `CRM_Comptes`), via la colonne `Nom_Table` de `CRM_Configuration`.
 - **Cause racine** : `loadColumnMapping()` (`src/config/column-mapping.js`) ne lisait que
   `Nom_Colonne` — jamais `Nom_Table`. Les tables (`COMPTES_TABLE`, `CONTACTS_TABLE`, etc.)
   restaient donc figées sur leurs valeurs par défaut, quoi que l'utilisateur configure.
-- **Correction** : `loadColumnMapping()` lit aussi `Nom_Table` et appelle la nouvelle
-  fonction `applyTableMapping()` (`src/config/tables.js`), qui réaffecte les variables de
-  table exportées.
-- **Scénario de test** : `src/config/column-mapping.test.js` — remappe `compte_name`/
-  `compte_type` vers une table `Clients`, vérifie que `COMPTES_TABLE` devient `'Clients'` et
-  que `getColumnName('comptes', 'name')` renvoie la bonne colonne ; vérifie aussi qu'un
-  remap partiel (une seule entité) laisse les autres tables intactes, et que l'absence de
-  remap garde les valeurs par défaut.
-- **Résultat** : ✅ 3 tests passent.
+- **Correction (à l'époque)** : `loadColumnMapping()` lisait aussi `Nom_Table` et appelait
+  `applyTableMapping()` (`src/config/tables.js`), qui réaffectait les variables de table
+  exportées.
+- **⚠️ Périmé** : ce système de mapping vers des tables Grist existantes a été entièrement
+  retiré (voir l'entrée "Retrait du système de mapping de colonnes" plus bas) — cette section
+  est conservée pour l'historique uniquement, `src/config/column-mapping.test.js` n'existe
+  plus.
 
 ### Colonne Prochaine_Action en Texte libre au lieu de Choix unique
 
@@ -267,6 +265,60 @@ fichier.
 - **Résultat** : ✅ 9 tests passent (2 dans schema.test.js + 2 dans settings-domain.test.js +
   2 dans comptes.test.js + 1 dans compte-modal.test.js + 2 dans kanban.test.js).
 
+### Retrait du système de mapping de colonnes (CRM_Configuration)
+
+- **Contexte** : demande produit — le système permettant de remapper le widget sur des tables
+  Grist existantes (`CRM_Configuration`, `GUIDE_MAPPING.md`, section "Mapping des tables
+  Grist" dans Paramètres) était en pratique inutilisable : les tables par défaut se créaient
+  automatiquement dès le premier chargement du widget, sans jamais proposer à l'utilisateur
+  de configurer un mapping avant coup, et l'éditer nécessitait de modifier `CRM_Configuration`
+  directement dans Grist. Finir cette fonctionnalité correctement (écran de premier lancement
+  + éditeur de mapping dans Paramètres) aurait représenté un chantier disproportionné par
+  rapport à l'usage réel ; décision : la retirer entièrement plutôt que de la laisser à moitié
+  fonctionnelle.
+- **Correction** :
+  - Suppression de la table `CRM_Configuration` (`src/data/schema.js`) — plus de création à
+    l'ouverture, et migration `RemoveTable` pour les documents existants où elle est présente.
+  - Retrait de `loadColumnMapping()`/`applyTableMapping()` (`src/config/column-mapping.js`,
+    `src/config/tables.js`) et des constantes `DEFAULT_*_TABLE` qui ne servaient qu'à détecter
+    un remapping. Les noms de table (`COMPTES_TABLE`, etc.) sont maintenant de simples
+    constantes, plus jamais réaffectées.
+  - L'objet `columnMapping` (dictionnaire champ logique → nom de colonne Grist réel) est
+    conservé tel quel : c'est une indirection interne utilisée par `getColumnName()`/
+    `setField()` dans tout le code, indépendante du système de remapping vers des tables
+    externes qui vient d'être retiré.
+  - Retrait de la section "Mapping des tables Grist" (lecture seule) dans l'onglet Paramètres
+    (`src/settings/settings-domain.js`).
+  - Suppression de `GUIDE_MAPPING.md` et de ses références dans `README.md` (liste des
+    fonctionnalités, arborescence des fichiers, tableau des tables créées automatiquement,
+    ressources) ; au passage, correction de la ligne du tableau des tables qui mentionnait
+    encore `CRM_Categories`/`CRM_Tags` comme tables (déjà retirées lors d'une correction
+    précédente, remplacées par des listes de choix gérées dans Paramètres).
+- **Scénario de test** :
+  - `src/data/schema.test.js` — un document neuf ne crée plus `CRM_Configuration` ; un document
+    existant où elle est présente la voit supprimée au chargement suivant, sans toucher aux
+    autres données de `CRM_Comptes`.
+  - `src/config/column-mapping.test.js` (testait exclusivement le remapping vers des tables
+    externes) est supprimé — la fonctionnalité qu'il couvrait n'existe plus.
+- **Résultat** : ✅ 2 tests passent (schema.test.js) ; suite globale 86 → 85 tests (-3 pour la
+  suppression de column-mapping.test.js, +2 pour les nouveaux tests de migration).
+
+### Retrait de "Ajouter un champ personnalisé" (Paramètres)
+
+- **Contexte** : décision produit, dans la continuité du retrait du système de mapping —
+  cette section permettait d'ajouter à la volée une colonne (Texte/Nombre/Date/Case à cocher)
+  sur une des tables CRM directement depuis Paramètres.
+- **Correction** : retrait de la fonction `addCustomField()` et de son formulaire dans
+  `renderSettingsView()` (`src/settings/settings-domain.js`), et des imports devenus inutiles
+  (`CONTACTS_TABLE`, `CONTRATS_TABLE`, `TACHES_TABLE`, `EQUIPE_TABLE` n'étaient plus utilisés
+  dans ce fichier une fois la section retirée). Rien d'autre dans le code ne dépendait de
+  cette fonction.
+- **Non couvert par des tests automatisés** : cette section n'avait jamais eu de test dédié ;
+  sa suppression est vérifiée par la suite de tests existante (85 tests, aucune régression) et
+  par relecture du code retiré.
+- **Résultat** : ✅ suite globale inchangée (85 tests, 12 fichiers) — suppression pure, sans
+  nouveau test nécessaire.
+
 ---
 
 ## Checklist de test manuel
@@ -280,9 +332,9 @@ personnalisé), après chaque changement structurel important.
       client ; vers "Perdu" → les relances s'arrêtent (plus de badge de relance).
 - [ ] **RGPD** : cocher le consentement d'un contact, **recharger le widget**, vérifier que
       la case est toujours cochée avec sa date.
-- [ ] **Mapping de table** : sur un document de test, configurer `CRM_Configuration` pour
-      pointer `compte_name` vers une table existante différente, recharger, vérifier que le
-      widget lit/écrit bien dans cette table (et pas dans `CRM_Comptes`).
+- [ ] **Retrait du mapping** : sur un document créé avant le retrait (avec une table
+      `CRM_Configuration` déjà peuplée), charger le widget et vérifier dans la grille Grist
+      qu'elle a bien disparu, sans toucher aux autres données de `CRM_Comptes`.
 - [ ] **Prochaine action** : ouvrir la colonne `Prochaine_Action` directement dans la grille
       Grist (hors widget) et vérifier qu'elle propose un menu déroulant (Choix), pas du texte
       libre.

@@ -1,7 +1,8 @@
 // Flux critiques : création des tables sur un document neuf, et migrations sur un document
 // existant — colonne Prochaine_Action en Choix unique, colonnes Tag et Categorie en Choix
-// unique + suppression des tables CRM_Tags/CRM_Categories devenues inutiles, et nettoyage
-// complet de l'ancienne file d'attente email (colonnes + réglages webhook_url/email_templates).
+// unique + suppression des tables CRM_Tags/CRM_Categories/CRM_Configuration devenues
+// inutiles, et nettoyage complet de l'ancienne file d'attente email (colonnes + réglages
+// webhook_url/email_templates).
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { createMockGrist } from '../../test/mock-grist.js';
 
@@ -41,6 +42,13 @@ describe('ensureTables — document neuf', () => {
     await schema.ensureTables();
     expect(globalThis.grist._tables.CRM_Comptes.columnTypes.Categorie).toBe('Choice');
     expect(Object.keys(globalThis.grist._tables)).not.toContain('CRM_Categories');
+  });
+
+  it('ne crée plus la table CRM_Configuration (système de mapping retiré)', async () => {
+    globalThis.grist = createMockGrist({});
+    var schema = await import('./schema.js');
+    await schema.ensureTables();
+    expect(Object.keys(globalThis.grist._tables)).not.toContain('CRM_Configuration');
   });
 });
 
@@ -87,6 +95,25 @@ describe('ensureTables — document existant avec CRM_Categories et Categorie en
     expect(Object.keys(globalThis.grist._tables)).not.toContain('CRM_Categories');
     expect(globalThis.grist._tables.CRM_Comptes.columnTypes.Categorie).toBe('Choice');
     expect(globalThis.grist._tables.CRM_Comptes.rows.get(1).Categorie).toBe('Artisanat');
+  });
+});
+
+describe('ensureTables — document existant avec CRM_Configuration (système de mapping)', () => {
+  beforeEach(() => {
+    globalThis.grist = createMockGrist({
+      CRM_Comptes: { columns: ['Nom'], rows: [{ id: 1, Nom: 'Client historique' }] },
+      CRM_Configuration: {
+        columns: ['Cle_Config', 'Nom_Table', 'Nom_Colonne'],
+        rows: [{ id: 1, Cle_Config: 'compte_name', Nom_Table: 'CRM_Comptes', Nom_Colonne: 'Nom' }]
+      }
+    });
+  });
+
+  it('supprime la table CRM_Configuration sans toucher aux autres données', async () => {
+    var schema = await import('./schema.js');
+    await schema.ensureTables();
+    expect(Object.keys(globalThis.grist._tables)).not.toContain('CRM_Configuration');
+    expect(globalThis.grist._tables.CRM_Comptes.rows.get(1).Nom).toBe('Client historique');
   });
 });
 

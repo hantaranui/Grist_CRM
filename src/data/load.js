@@ -8,12 +8,10 @@ import {
   COMPTES_TABLE, CONTACTS_TABLE, CONTRATS_TABLE, COMMENTAIRES_TABLE, TACHES_TABLE, EQUIPE_TABLE,
   JOURNAL_TABLE
 } from '../config/tables.js';
-import { getColumnName, loadColumnMapping } from '../config/column-mapping.js';
+import { getColumnName } from '../config/column-mapping.js';
 import { refreshAllViews } from '../app.js';
 
 export async function loadAllData() {
-  await loadColumnMapping();
-
   // --- CRM_Equipe ---
   try {
     var equipeData = await grist.docApi.fetchTable(EQUIPE_TABLE);

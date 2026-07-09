@@ -4,7 +4,7 @@
   "description": "Grist CRM Widget - Pipeline prospects/clients, contacts, contrats, relances",
   "homePage": "https://github.com/isaytoo/grist-crm-widget",
   "scripts": {
-    "dev": "python3 -m http.server 8092",
+    "dev": "python3 dev-server.py 8092",
     "build": "esbuild src/app.js --bundle --format=iife --outfile=widget.js",
     "build:watch": "esbuild src/app.js --bundle --format=iife --outfile=widget.js --watch",
     "test": "vitest run"

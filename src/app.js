@@ -14,10 +14,9 @@ import {
 } from './state.js';
 import {
   COMPTES_TABLE, CONTACTS_TABLE, CONTRATS_TABLE, COMMENTAIRES_TABLE, TACHES_TABLE, EQUIPE_TABLE,
-  CONFIG_TABLE, PARAMETRES_TABLE, JOURNAL_TABLE,
-  DEFAULT_COMPTES_TABLE, DEFAULT_CONTACTS_TABLE, DEFAULT_CONTRATS_TABLE, DEFAULT_EQUIPE_TABLE
+  PARAMETRES_TABLE, JOURNAL_TABLE
 } from './config/tables.js';
-import { columnMapping, getColumnName, setField } from './config/column-mapping.js';
+import { getColumnName, setField } from './config/column-mapping.js';
 import { syncChoiceColumnOptions, ensureTables } from './data/schema.js';
 import { loadAllData, logActivity } from './data/load.js';
 import {
@@ -72,7 +71,7 @@ import {
   refreshCategorySelects,
   getEquipeRoles, addEquipeRole,
   loadSettings,
-  renderSettingsView, addCustomField
+  renderSettingsView
 } from './settings/settings-domain.js';
 export {
   getAccountTypes, getAccountTypeLabel, getNextActions, getNextActionLabel, getNextActionReminderDays,
@@ -186,9 +185,8 @@ var i18n = {
     rgpdDelete: 'Supprimer définitivement ce contact',
     rgpdNotice: 'Les données de contact (nom, email, téléphone) sont conservées pour la gestion de la relation commerciale. Conformément au RGPD, la personne concernée peut demander l\u2019accès, la rectification ou la suppression de ses données.',
     settingsTitle: 'Paramètres',
-    settingsSubtitle: 'Personnalisez les colonnes du pipeline et le mapping des tables',
+    settingsSubtitle: 'Personnalisez les colonnes du pipeline',
     kanbanColumnsConfig: 'Colonnes du pipeline (Kanban)',
-    mappingConfig: 'Mapping des tables Grist',
   }
 };
 
@@ -400,7 +398,7 @@ if (!isInsideGrist()) {
 // exposition explicite, elles resteraient piégées dans le scope du bundle.
 // =============================================================================
 Object.assign(window, {
-  addAccountTypeDraft, addCategoryDraft, addContact, addContract, addCrmComment, addCrmTask, addCustomField,
+  addAccountTypeDraft, addCategoryDraft, addContact, addContract, addCrmComment, addCrmTask,
   addEquipeMember, addKanbanStatusDraft, addNextActionDraft, addTagDraft, cancelCrmCommentEdit, clearRelance,
   closeAllPopups, closeModal, commitAccountTypes, commitCategoriesList,
   commitKanbanStatuses, commitNextActions, commitTagsList, createCompte,

@@ -256,19 +256,8 @@
   var COMMENTAIRES_TABLE = "CRM_Commentaires";
   var TACHES_TABLE = "CRM_Taches";
   var EQUIPE_TABLE = "CRM_Equipe";
-  var CONFIG_TABLE = "CRM_Configuration";
   var PARAMETRES_TABLE = "CRM_Parametres";
   var JOURNAL_TABLE = "CRM_JournalActivite";
-  var DEFAULT_COMPTES_TABLE = "CRM_Comptes";
-  var DEFAULT_CONTACTS_TABLE = "CRM_Contacts";
-  var DEFAULT_CONTRATS_TABLE = "CRM_Contrats";
-  var DEFAULT_EQUIPE_TABLE = "CRM_Equipe";
-  function applyTableMapping(names) {
-    if (names.comptes) COMPTES_TABLE = names.comptes;
-    if (names.contacts) CONTACTS_TABLE = names.contacts;
-    if (names.contrats) CONTRATS_TABLE = names.contrats;
-    if (names.equipe) EQUIPE_TABLE = names.equipe;
-  }
 
   // src/config/column-mapping.js
   var columnMapping = {
@@ -314,43 +303,6 @@
       role: "Role"
     }
   };
-  async function loadColumnMapping() {
-    try {
-      var configData = await grist.docApi.fetchTable(CONFIG_TABLE);
-      if (!configData || !configData.Cle_Config) return;
-      var toCamel = function(s) {
-        return s.replace(/_([a-z])/g, function(_, c) {
-          return c.toUpperCase();
-        });
-      };
-      var tableNames = {};
-      for (var i = 0; i < configData.Cle_Config.length; i++) {
-        var key = configData.Cle_Config[i];
-        var columnName = configData.Nom_Colonne[i];
-        var tableName = configData.Nom_Table ? configData.Nom_Table[i] : "";
-        if (key.indexOf("compte_") === 0) {
-          var field = toCamel(key.slice(7));
-          if (columnMapping.comptes[field] !== void 0) columnMapping.comptes[field] = columnName;
-          if (tableName) tableNames.comptes = tableName;
-        } else if (key.indexOf("contact_") === 0) {
-          var field2 = toCamel(key.slice(8));
-          if (columnMapping.contacts[field2] !== void 0) columnMapping.contacts[field2] = columnName;
-          if (tableName) tableNames.contacts = tableName;
-        } else if (key.indexOf("contract_") === 0) {
-          var field3 = toCamel(key.slice(9));
-          if (columnMapping.contrats[field3] !== void 0) columnMapping.contrats[field3] = columnName;
-          if (tableName) tableNames.contrats = tableName;
-        } else if (key.indexOf("equipe_") === 0) {
-          var field4 = toCamel(key.slice(7));
-          if (columnMapping.equipe[field4] !== void 0) columnMapping.equipe[field4] = columnName;
-          if (tableName) tableNames.equipe = tableName;
-        }
-      }
-      applyTableMapping(tableNames);
-    } catch (e) {
-      console.log("[CRM] CRM_Configuration not available yet");
-    }
-  }
   function getColumnName(entity, field) {
     return columnMapping[entity] && columnMapping[entity][field] || field;
   }
@@ -379,10 +331,7 @@
   async function ensureTables() {
     try {
       var existingTables = await grist.docApi.listTables();
-      if (existingTables.indexOf(CONFIG_TABLE) !== -1) {
-        await loadColumnMapping();
-      }
-      if (EQUIPE_TABLE === DEFAULT_EQUIPE_TABLE && existingTables.indexOf(EQUIPE_TABLE) === -1) {
+      if (existingTables.indexOf(EQUIPE_TABLE) === -1) {
         await grist.docApi.applyUserActions([
           ["AddTable", EQUIPE_TABLE, [
             { id: "Nom", type: "Text" },
@@ -391,7 +340,7 @@
           ]]
         ]);
       }
-      if (COMPTES_TABLE === DEFAULT_COMPTES_TABLE && existingTables.indexOf(COMPTES_TABLE) === -1) {
+      if (existingTables.indexOf(COMPTES_TABLE) === -1) {
         await grist.docApi.applyUserActions([
           ["AddTable", COMPTES_TABLE, [
             { id: "Nom", type: "Text" },
@@ -422,7 +371,7 @@
           ]]
         ]);
       }
-      if (CONTACTS_TABLE === DEFAULT_CONTACTS_TABLE && existingTables.indexOf(CONTACTS_TABLE) === -1) {
+      if (existingTables.indexOf(CONTACTS_TABLE) === -1) {
         await grist.docApi.applyUserActions([
           ["AddTable", CONTACTS_TABLE, [
             { id: "Compte_Id", type: "Ref:" + COMPTES_TABLE },
@@ -436,7 +385,7 @@
           ]]
         ]);
       }
-      if (CONTRATS_TABLE === DEFAULT_CONTRATS_TABLE && existingTables.indexOf(CONTRATS_TABLE) === -1) {
+      if (existingTables.indexOf(CONTRATS_TABLE) === -1) {
         await grist.docApi.applyUserActions([
           ["AddTable", CONTRATS_TABLE, [
             { id: "Compte_Id", type: "Ref:" + COMPTES_TABLE },
@@ -471,61 +420,6 @@
             { id: "Assigne_A", type: "Ref:" + EQUIPE_TABLE },
             { id: "Cree_Le", type: "Date" }
           ]]
-        ]);
-      }
-      if (existingTables.indexOf(CONFIG_TABLE) === -1) {
-        await grist.docApi.applyUserActions([
-          ["AddTable", CONFIG_TABLE, [
-            { id: "Cle_Config", type: "Text" },
-            { id: "Nom_Table", type: "Text" },
-            { id: "Nom_Colonne", type: "Text" },
-            { id: "Libelle_Affiche", type: "Text" },
-            { id: "Obligatoire", type: "Bool" },
-            { id: "Valeur_Defaut", type: "Text" }
-          ]]
-        ]);
-        var defaultConfig = [
-          ["compte_name", COMPTES_TABLE, "Nom", "Nom", true, "Nom"],
-          ["compte_type", COMPTES_TABLE, "Type", "Type", true, "Type"],
-          ["compte_status", COMPTES_TABLE, "Statut", "Statut", false, "Statut"],
-          ["compte_priority", COMPTES_TABLE, "Priorite", "Priorit\xE9", false, "Priorite"],
-          ["compte_responsible", COMPTES_TABLE, "Responsable", "Responsable", false, "Responsable"],
-          ["compte_amount", COMPTES_TABLE, "Montant", "Montant", false, "Montant"],
-          ["compte_contracts_total", COMPTES_TABLE, "Total_Contrats", "Total contrats", false, "Total_Contrats"],
-          ["compte_next_action", COMPTES_TABLE, "Prochaine_Action", "Prochaine action", false, "Prochaine_Action"],
-          ["compte_next_action_date", COMPTES_TABLE, "Date_Prochaine_Action", "Date prochaine action", false, "Date_Prochaine_Action"],
-          ["compte_relance_date", COMPTES_TABLE, "Date_Relance", "Date de relance", false, "Date_Relance"],
-          ["compte_category", COMPTES_TABLE, "Categorie", "Cat\xE9gorie", false, "Categorie"],
-          ["compte_tag", COMPTES_TABLE, "Tag", "Tag", false, "Tag"],
-          ["compte_description", COMPTES_TABLE, "Description", "Notes", false, "Description"],
-          ["compte_created_at", COMPTES_TABLE, "Cree_Le", "Cr\xE9\xE9 le", false, "Cree_Le"],
-          ["compte_website", COMPTES_TABLE, "Site_Web", "Site web", false, "Site_Web"],
-          ["compte_address_street", COMPTES_TABLE, "Adresse_Rue", "Adresse", false, "Adresse_Rue"],
-          ["compte_address_zip", COMPTES_TABLE, "Adresse_Code_Postal", "Code postal", false, "Adresse_Code_Postal"],
-          ["compte_address_city", COMPTES_TABLE, "Adresse_Ville", "Ville", false, "Adresse_Ville"],
-          ["contact_name", CONTACTS_TABLE, "Nom", "Nom", true, "Nom"],
-          ["contact_email", CONTACTS_TABLE, "Email", "Email", false, "Email"],
-          ["contact_phone", CONTACTS_TABLE, "Telephone", "T\xE9l\xE9phone", false, "Telephone"],
-          ["contact_role", CONTACTS_TABLE, "Fonction", "Fonction", false, "Fonction"],
-          ["contact_is_primary", CONTACTS_TABLE, "Principal", "Contact principal", false, "Principal"],
-          ["contact_consent", CONTACTS_TABLE, "RGPD_Consentement", "Consentement RGPD", false, "RGPD_Consentement"],
-          ["contact_consent_date", CONTACTS_TABLE, "RGPD_Date_Consentement", "Date consentement", false, "RGPD_Date_Consentement"],
-          ["contract_label", CONTRATS_TABLE, "Intitule", "Intitul\xE9", true, "Intitule"],
-          ["contract_amount", CONTRATS_TABLE, "Montant", "Montant", false, "Montant"],
-          ["contract_status", CONTRATS_TABLE, "Statut", "Statut", false, "Statut"],
-          ["contract_start_date", CONTRATS_TABLE, "Date_Debut", "Date d\xE9but", false, "Date_Debut"],
-          ["contract_end_date", CONTRATS_TABLE, "Date_Fin", "Date fin", false, "Date_Fin"],
-          ["equipe_name", EQUIPE_TABLE, "Nom", "Nom", true, "Nom"],
-          ["equipe_email", EQUIPE_TABLE, "Email", "Email", false, "Email"],
-          ["equipe_role", EQUIPE_TABLE, "Role", "R\xF4le", false, "Role"]
-        ];
-        var configRecords = defaultConfig.map(function(c) {
-          return { Cle_Config: c[0], Nom_Table: c[1], Nom_Colonne: c[2], Libelle_Affiche: c[3], Obligatoire: c[4], Valeur_Defaut: c[5] };
-        });
-        await grist.docApi.applyUserActions([
-          ["BulkAddRecord", CONFIG_TABLE, configRecords.map(function() {
-            return null;
-          }), configRecords]
         ]);
       }
       if (existingTables.indexOf(PARAMETRES_TABLE) === -1) {
@@ -683,6 +577,15 @@
       } catch (e) {
         console.error("[CRM] Suppression de CRM_Categories ignor\xE9e :", e.message);
       }
+      try {
+        var tablesForConfigCleanup = await grist.docApi.listTables();
+        if (tablesForConfigCleanup.indexOf("CRM_Configuration") !== -1) {
+          await grist.docApi.applyUserActions([["RemoveTable", "CRM_Configuration"]]);
+          console.log("[CRM] Table CRM_Configuration supprim\xE9e (syst\xE8me de mapping retir\xE9)");
+        }
+      } catch (e) {
+        console.error("[CRM] Suppression de CRM_Configuration ignor\xE9e :", e.message);
+      }
       var finalTables = await grist.docApi.listTables();
       if (finalTables.length > existingTables.length) {
         showToast(t("tablesCreated"), "success");
@@ -694,7 +597,6 @@
 
   // src/data/load.js
   async function loadAllData() {
-    await loadColumnMapping();
     try {
       var equipeData = await grist.docApi.fetchTable(EQUIPE_TABLE);
       equipe.length = 0;
@@ -3970,67 +3872,7 @@
     html += '<button class="btn btn-primary" onclick="addEquipeMember()">+ ' + (currentLang === "fr" ? "Ajouter un membre" : "Add member") + "</button>";
     html += "</div>";
     html += "</div>";
-    html += '<div class="settings-section">';
-    html += "<h3>" + (currentLang === "fr" ? "Ajouter un champ personnalis\xE9" : "Add a custom field") + "</h3>";
-    html += '<p class="settings-hint">' + (currentLang === "fr" ? "Ajoute une nouvelle colonne directement dans une table Grist du CRM." : "Adds a new column directly to a CRM Grist table.") + "</p>";
-    html += '<div class="add-form">';
-    html += '<select id="new-field-table">';
-    html += '<option value="' + COMPTES_TABLE + '">' + (currentLang === "fr" ? "Comptes" : "Accounts") + "</option>";
-    html += '<option value="' + CONTACTS_TABLE + '">' + (currentLang === "fr" ? "Contacts" : "Contacts") + "</option>";
-    html += '<option value="' + CONTRATS_TABLE + '">' + (currentLang === "fr" ? "Contrats" : "Contracts") + "</option>";
-    html += '<option value="' + TACHES_TABLE + '">' + (currentLang === "fr" ? "T\xE2ches" : "Tasks") + "</option>";
-    html += "</select>";
-    html += '<input id="new-field-name" type="text" placeholder="' + (currentLang === "fr" ? "Nom du champ" : "Field name") + '">';
-    html += '<select id="new-field-type">';
-    html += '<option value="Text">' + (currentLang === "fr" ? "Texte" : "Text") + "</option>";
-    html += '<option value="Numeric">' + (currentLang === "fr" ? "Nombre" : "Number") + "</option>";
-    html += '<option value="Date">Date</option>';
-    html += '<option value="Bool">' + (currentLang === "fr" ? "Case \xE0 cocher" : "Checkbox") + "</option>";
-    html += "</select>";
-    html += '<button class="btn btn-primary" onclick="addCustomField()">+ ' + (currentLang === "fr" ? "Ajouter le champ" : "Add field") + "</button>";
-    html += "</div>";
-    html += '<p class="settings-hint">' + (currentLang === "fr" ? "Le champ sera visible et modifiable directement dans la table Grist correspondante (le widget n\u2019affiche pour le moment que ses champs pr\xE9d\xE9finis)." : "The field will be visible and editable directly in the corresponding Grist table.") + "</p>";
-    html += "</div>";
-    html += '<div class="settings-section">';
-    html += "<h3>" + t("mappingConfig") + "</h3>";
-    html += '<p class="settings-hint">' + (currentLang === "fr" ? "La table CRM_Configuration d\xE9finit la correspondance entre les champs du widget et vos colonnes Grist. Modifiable directement dans cette table." : "Edit CRM_Configuration table directly to remap columns.") + "</p>";
-    html += '<table class="data-table"><thead><tr><th>' + (currentLang === "fr" ? "Champ" : "Field") + "</th><th>" + (currentLang === "fr" ? "Table" : "Table") + "</th><th>" + (currentLang === "fr" ? "Colonne" : "Column") + "</th></tr></thead><tbody>";
-    ["comptes", "contacts", "contrats", "equipe"].forEach(function(entity) {
-      Object.keys(columnMapping[entity]).forEach(function(field) {
-        var tableName = entity === "comptes" ? COMPTES_TABLE : entity === "contacts" ? CONTACTS_TABLE : entity === "contrats" ? CONTRATS_TABLE : EQUIPE_TABLE;
-        html += "<tr><td>" + entity + "." + field + "</td><td>" + tableName + "</td><td>" + columnMapping[entity][field] + "</td></tr>";
-      });
-    });
-    html += "</tbody></table>";
-    html += "</div>";
     container.innerHTML = html;
-  }
-  async function addCustomField() {
-    var tableName = getVal("new-field-table", COMPTES_TABLE);
-    var fieldName = getVal("new-field-name", "").trim();
-    var fieldType = getVal("new-field-type", "Text");
-    if (!fieldName) {
-      showToast(currentLang === "fr" ? "Indiquez un nom de champ" : "Enter a field name", "error");
-      return;
-    }
-    var cleanName = fieldName.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9_]+/g, "_").replace(/^_+|_+$/g, "");
-    if (!cleanName) {
-      showToast(currentLang === "fr" ? "Nom de champ invalide" : "Invalid field name", "error");
-      return;
-    }
-    try {
-      var existingCols = Object.keys(await grist.docApi.fetchTable(tableName));
-      if (existingCols.indexOf(cleanName) !== -1) {
-        showToast(currentLang === "fr" ? "Ce champ existe d\xE9j\xE0" : "This field already exists", "error");
-        return;
-      }
-      await grist.docApi.applyUserActions([["AddColumn", tableName, cleanName, { type: fieldType, label: fieldName }]]);
-      showToast(currentLang === "fr" ? 'Champ "' + fieldName + '" ajout\xE9 \xE0 ' + tableName : "Field added", "success");
-      document.getElementById("new-field-name").value = "";
-    } catch (e) {
-      console.error("[CRM] Error adding custom field:", e);
-      showToast("Erreur : " + e.message, "error");
-    }
   }
 
   // src/app.js
@@ -4129,9 +3971,8 @@
       rgpdDelete: "Supprimer d\xE9finitivement ce contact",
       rgpdNotice: "Les donn\xE9es de contact (nom, email, t\xE9l\xE9phone) sont conserv\xE9es pour la gestion de la relation commerciale. Conform\xE9ment au RGPD, la personne concern\xE9e peut demander l\u2019acc\xE8s, la rectification ou la suppression de ses donn\xE9es.",
       settingsTitle: "Param\xE8tres",
-      settingsSubtitle: "Personnalisez les colonnes du pipeline et le mapping des tables",
-      kanbanColumnsConfig: "Colonnes du pipeline (Kanban)",
-      mappingConfig: "Mapping des tables Grist"
+      settingsSubtitle: "Personnalisez les colonnes du pipeline",
+      kanbanColumnsConfig: "Colonnes du pipeline (Kanban)"
     }
   };
   function t(key) {
@@ -4325,7 +4166,6 @@
     addContract,
     addCrmComment,
     addCrmTask,
-    addCustomField,
     addEquipeMember,
     addKanbanStatusDraft,
     addNextActionDraft,

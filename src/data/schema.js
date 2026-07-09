@@ -3,10 +3,8 @@
 
 import {
   COMPTES_TABLE, CONTACTS_TABLE, CONTRATS_TABLE, COMMENTAIRES_TABLE, TACHES_TABLE, EQUIPE_TABLE,
-  CONFIG_TABLE, PARAMETRES_TABLE, JOURNAL_TABLE,
-  DEFAULT_COMPTES_TABLE, DEFAULT_CONTACTS_TABLE, DEFAULT_CONTRATS_TABLE, DEFAULT_EQUIPE_TABLE
+  PARAMETRES_TABLE, JOURNAL_TABLE
 } from '../config/tables.js';
-import { loadColumnMapping } from '../config/column-mapping.js';
 import { getDepartementFromZip } from '../utils/geo.js';
 import { showToast, t } from '../app.js';
 
@@ -32,14 +30,8 @@ export async function ensureTables() {
   try {
     var existingTables = await grist.docApi.listTables();
 
-    // Si CRM_Configuration existe déjà, charger le mapping AVANT de décider quoi créer
-    // (sinon on risquerait de recréer une table par défaut alors qu'elle a été remappée)
-    if (existingTables.indexOf(CONFIG_TABLE) !== -1) {
-      await loadColumnMapping();
-    }
-
     // --- CRM_Equipe (membres de l'équipe — pour Responsable et Assigné à) ---
-    if (EQUIPE_TABLE === DEFAULT_EQUIPE_TABLE && existingTables.indexOf(EQUIPE_TABLE) === -1) {
+    if (existingTables.indexOf(EQUIPE_TABLE) === -1) {
       await grist.docApi.applyUserActions([
         ['AddTable', EQUIPE_TABLE, [
           { id: 'Nom', type: 'Text' },
@@ -50,7 +42,7 @@ export async function ensureTables() {
     }
 
     // --- CRM_Comptes (table principale : clients / prospects / anciens clients) ---
-    if (COMPTES_TABLE === DEFAULT_COMPTES_TABLE && existingTables.indexOf(COMPTES_TABLE) === -1) {
+    if (existingTables.indexOf(COMPTES_TABLE) === -1) {
       await grist.docApi.applyUserActions([
         ['AddTable', COMPTES_TABLE, [
           { id: 'Nom', type: 'Text' },
@@ -83,7 +75,7 @@ export async function ensureTables() {
     }
 
     // --- CRM_Contacts (1-N : interlocuteurs d'un compte) ---
-    if (CONTACTS_TABLE === DEFAULT_CONTACTS_TABLE && existingTables.indexOf(CONTACTS_TABLE) === -1) {
+    if (existingTables.indexOf(CONTACTS_TABLE) === -1) {
       await grist.docApi.applyUserActions([
         ['AddTable', CONTACTS_TABLE, [
           { id: 'Compte_Id', type: 'Ref:' + COMPTES_TABLE },
@@ -99,7 +91,7 @@ export async function ensureTables() {
     }
 
     // --- CRM_Contrats (1-N : contrats liés à un compte, avec pièce jointe) ---
-    if (CONTRATS_TABLE === DEFAULT_CONTRATS_TABLE && existingTables.indexOf(CONTRATS_TABLE) === -1) {
+    if (existingTables.indexOf(CONTRATS_TABLE) === -1) {
       await grist.docApi.applyUserActions([
         ['AddTable', CONTRATS_TABLE, [
           { id: 'Compte_Id', type: 'Ref:' + COMPTES_TABLE },
@@ -138,64 +130,6 @@ export async function ensureTables() {
           { id: 'Assigne_A', type: 'Ref:' + EQUIPE_TABLE },
           { id: 'Cree_Le', type: 'Date' }
         ]]
-      ]);
-    }
-
-    // --- CRM_Configuration (mapping des colonnes — cf. GUIDE_MAPPING.md) ---
-    if (existingTables.indexOf(CONFIG_TABLE) === -1) {
-      await grist.docApi.applyUserActions([
-        ['AddTable', CONFIG_TABLE, [
-          { id: 'Cle_Config', type: 'Text' },
-          { id: 'Nom_Table', type: 'Text' },
-          { id: 'Nom_Colonne', type: 'Text' },
-          { id: 'Libelle_Affiche', type: 'Text' },
-          { id: 'Obligatoire', type: 'Bool' },
-          { id: 'Valeur_Defaut', type: 'Text' }
-        ]]
-      ]);
-
-      var defaultConfig = [
-        ['compte_name', COMPTES_TABLE, 'Nom', 'Nom', true, 'Nom'],
-        ['compte_type', COMPTES_TABLE, 'Type', 'Type', true, 'Type'],
-        ['compte_status', COMPTES_TABLE, 'Statut', 'Statut', false, 'Statut'],
-        ['compte_priority', COMPTES_TABLE, 'Priorite', 'Priorité', false, 'Priorite'],
-        ['compte_responsible', COMPTES_TABLE, 'Responsable', 'Responsable', false, 'Responsable'],
-        ['compte_amount', COMPTES_TABLE, 'Montant', 'Montant', false, 'Montant'],
-        ['compte_contracts_total', COMPTES_TABLE, 'Total_Contrats', 'Total contrats', false, 'Total_Contrats'],
-        ['compte_next_action', COMPTES_TABLE, 'Prochaine_Action', 'Prochaine action', false, 'Prochaine_Action'],
-        ['compte_next_action_date', COMPTES_TABLE, 'Date_Prochaine_Action', 'Date prochaine action', false, 'Date_Prochaine_Action'],
-        ['compte_relance_date', COMPTES_TABLE, 'Date_Relance', 'Date de relance', false, 'Date_Relance'],
-        ['compte_category', COMPTES_TABLE, 'Categorie', 'Catégorie', false, 'Categorie'],
-        ['compte_tag', COMPTES_TABLE, 'Tag', 'Tag', false, 'Tag'],
-        ['compte_description', COMPTES_TABLE, 'Description', 'Notes', false, 'Description'],
-        ['compte_created_at', COMPTES_TABLE, 'Cree_Le', 'Créé le', false, 'Cree_Le'],
-        ['compte_website', COMPTES_TABLE, 'Site_Web', 'Site web', false, 'Site_Web'],
-        ['compte_address_street', COMPTES_TABLE, 'Adresse_Rue', 'Adresse', false, 'Adresse_Rue'],
-        ['compte_address_zip', COMPTES_TABLE, 'Adresse_Code_Postal', 'Code postal', false, 'Adresse_Code_Postal'],
-        ['compte_address_city', COMPTES_TABLE, 'Adresse_Ville', 'Ville', false, 'Adresse_Ville'],
-        ['contact_name', CONTACTS_TABLE, 'Nom', 'Nom', true, 'Nom'],
-        ['contact_email', CONTACTS_TABLE, 'Email', 'Email', false, 'Email'],
-        ['contact_phone', CONTACTS_TABLE, 'Telephone', 'Téléphone', false, 'Telephone'],
-        ['contact_role', CONTACTS_TABLE, 'Fonction', 'Fonction', false, 'Fonction'],
-        ['contact_is_primary', CONTACTS_TABLE, 'Principal', 'Contact principal', false, 'Principal'],
-        ['contact_consent', CONTACTS_TABLE, 'RGPD_Consentement', 'Consentement RGPD', false, 'RGPD_Consentement'],
-        ['contact_consent_date', CONTACTS_TABLE, 'RGPD_Date_Consentement', 'Date consentement', false, 'RGPD_Date_Consentement'],
-        ['contract_label', CONTRATS_TABLE, 'Intitule', 'Intitulé', true, 'Intitule'],
-        ['contract_amount', CONTRATS_TABLE, 'Montant', 'Montant', false, 'Montant'],
-        ['contract_status', CONTRATS_TABLE, 'Statut', 'Statut', false, 'Statut'],
-        ['contract_start_date', CONTRATS_TABLE, 'Date_Debut', 'Date début', false, 'Date_Debut'],
-        ['contract_end_date', CONTRATS_TABLE, 'Date_Fin', 'Date fin', false, 'Date_Fin'],
-        ['equipe_name', EQUIPE_TABLE, 'Nom', 'Nom', true, 'Nom'],
-        ['equipe_email', EQUIPE_TABLE, 'Email', 'Email', false, 'Email'],
-        ['equipe_role', EQUIPE_TABLE, 'Role', 'Rôle', false, 'Role']
-      ];
-
-      var configRecords = defaultConfig.map(function(c) {
-        return { Cle_Config: c[0], Nom_Table: c[1], Nom_Colonne: c[2], Libelle_Affiche: c[3], Obligatoire: c[4], Valeur_Defaut: c[5] };
-      });
-
-      await grist.docApi.applyUserActions([
-        ['BulkAddRecord', CONFIG_TABLE, configRecords.map(function() { return null; }), configRecords]
       ]);
     }
 
@@ -388,6 +322,20 @@ export async function ensureTables() {
       }
     } catch (e) {
       console.error('[CRM] Suppression de CRM_Categories ignorée :', e.message);
+    }
+
+    // Migration : le système de mapping de colonnes (CRM_Configuration, remapping vers des
+    // tables Grist existantes) est retiré — trop coûteux à finir proprement (éditeur de
+    // mapping dans Paramètres) pour la valeur qu'il apportait. La table est supprimée si
+    // présente ; le widget utilise désormais toujours ses propres tables CRM_*.
+    try {
+      var tablesForConfigCleanup = await grist.docApi.listTables();
+      if (tablesForConfigCleanup.indexOf('CRM_Configuration') !== -1) {
+        await grist.docApi.applyUserActions([['RemoveTable', 'CRM_Configuration']]);
+        console.log('[CRM] Table CRM_Configuration supprimée (système de mapping retiré)');
+      }
+    } catch (e) {
+      console.error('[CRM] Suppression de CRM_Configuration ignorée :', e.message);
     }
 
     // Le toast ne doit apparaître que si des tables ont réellement été créées

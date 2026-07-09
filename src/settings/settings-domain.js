@@ -11,10 +11,8 @@
 import { equipe, isOwner } from '../state.js';
 import { sanitize, slugifyTypeKey } from '../utils/format.js';
 import { getVal } from '../ui/dom.js';
-import {
-  COMPTES_TABLE, CONTACTS_TABLE, CONTRATS_TABLE, TACHES_TABLE, EQUIPE_TABLE, PARAMETRES_TABLE
-} from '../config/tables.js';
-import { columnMapping, getColumnName } from '../config/column-mapping.js';
+import { COMPTES_TABLE, PARAMETRES_TABLE } from '../config/tables.js';
+import { getColumnName } from '../config/column-mapping.js';
 import { syncChoiceColumnOptions } from '../data/schema.js';
 import { buildEquipeRoleOptions } from '../crud/equipe.js';
 import { showToast, t, currentLang, refreshAllViews } from '../app.js';
@@ -817,64 +815,5 @@ export function renderSettingsView() {
   html += '</div>';
   html += '</div>';
 
-  html += '<div class="settings-section">';
-  html += '<h3>' + (currentLang === 'fr' ? 'Ajouter un champ personnalisé' : 'Add a custom field') + '</h3>';
-  html += '<p class="settings-hint">' + (currentLang === 'fr' ? 'Ajoute une nouvelle colonne directement dans une table Grist du CRM.' : 'Adds a new column directly to a CRM Grist table.') + '</p>';
-  html += '<div class="add-form">';
-  html += '<select id="new-field-table">';
-  html += '<option value="' + COMPTES_TABLE + '">' + (currentLang === 'fr' ? 'Comptes' : 'Accounts') + '</option>';
-  html += '<option value="' + CONTACTS_TABLE + '">' + (currentLang === 'fr' ? 'Contacts' : 'Contacts') + '</option>';
-  html += '<option value="' + CONTRATS_TABLE + '">' + (currentLang === 'fr' ? 'Contrats' : 'Contracts') + '</option>';
-  html += '<option value="' + TACHES_TABLE + '">' + (currentLang === 'fr' ? 'Tâches' : 'Tasks') + '</option>';
-  html += '</select>';
-  html += '<input id="new-field-name" type="text" placeholder="' + (currentLang === 'fr' ? 'Nom du champ' : 'Field name') + '">';
-  html += '<select id="new-field-type">';
-  html += '<option value="Text">' + (currentLang === 'fr' ? 'Texte' : 'Text') + '</option>';
-  html += '<option value="Numeric">' + (currentLang === 'fr' ? 'Nombre' : 'Number') + '</option>';
-  html += '<option value="Date">Date</option>';
-  html += '<option value="Bool">' + (currentLang === 'fr' ? 'Case à cocher' : 'Checkbox') + '</option>';
-  html += '</select>';
-  html += '<button class="btn btn-primary" onclick="addCustomField()">+ ' + (currentLang === 'fr' ? 'Ajouter le champ' : 'Add field') + '</button>';
-  html += '</div>';
-  html += '<p class="settings-hint">' + (currentLang === 'fr' ? 'Le champ sera visible et modifiable directement dans la table Grist correspondante (le widget n’affiche pour le moment que ses champs prédéfinis).' : 'The field will be visible and editable directly in the corresponding Grist table.') + '</p>';
-  html += '</div>';
-
-  html += '<div class="settings-section">';
-  html += '<h3>' + t('mappingConfig') + '</h3>';
-  html += '<p class="settings-hint">' + (currentLang === 'fr' ? 'La table CRM_Configuration définit la correspondance entre les champs du widget et vos colonnes Grist. Modifiable directement dans cette table.' : 'Edit CRM_Configuration table directly to remap columns.') + '</p>';
-  html += '<table class="data-table"><thead><tr><th>' + (currentLang === 'fr' ? 'Champ' : 'Field') + '</th><th>' + (currentLang === 'fr' ? 'Table' : 'Table') + '</th><th>' + (currentLang === 'fr' ? 'Colonne' : 'Column') + '</th></tr></thead><tbody>';
-  ['comptes', 'contacts', 'contrats', 'equipe'].forEach(function(entity) {
-    Object.keys(columnMapping[entity]).forEach(function(field) {
-      var tableName = entity === 'comptes' ? COMPTES_TABLE : (entity === 'contacts' ? CONTACTS_TABLE : (entity === 'contrats' ? CONTRATS_TABLE : EQUIPE_TABLE));
-      html += '<tr><td>' + entity + '.' + field + '</td><td>' + tableName + '</td><td>' + columnMapping[entity][field] + '</td></tr>';
-    });
-  });
-  html += '</tbody></table>';
-  html += '</div>';
-
   container.innerHTML = html;
-}
-
-export async function addCustomField() {
-  var tableName = getVal('new-field-table', COMPTES_TABLE);
-  var fieldName = getVal('new-field-name', '').trim();
-  var fieldType = getVal('new-field-type', 'Text');
-  if (!fieldName) { showToast(currentLang === 'fr' ? 'Indiquez un nom de champ' : 'Enter a field name', 'error'); return; }
-
-  var cleanName = fieldName.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9_]+/g, '_').replace(/^_+|_+$/g, '');
-  if (!cleanName) { showToast(currentLang === 'fr' ? 'Nom de champ invalide' : 'Invalid field name', 'error'); return; }
-
-  try {
-    var existingCols = Object.keys(await grist.docApi.fetchTable(tableName));
-    if (existingCols.indexOf(cleanName) !== -1) {
-      showToast(currentLang === 'fr' ? 'Ce champ existe déjà' : 'This field already exists', 'error');
-      return;
-    }
-    await grist.docApi.applyUserActions([['AddColumn', tableName, cleanName, { type: fieldType, label: fieldName }]]);
-    showToast((currentLang === 'fr' ? 'Champ "' + fieldName + '" ajouté à ' + tableName : 'Field added'), 'success');
-    document.getElementById('new-field-name').value = '';
-  } catch (e) {
-    console.error('[CRM] Error adding custom field:', e);
-    showToast('Erreur : ' + e.message, 'error');
-  }
 }

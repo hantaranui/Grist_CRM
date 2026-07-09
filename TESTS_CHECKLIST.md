@@ -35,7 +35,7 @@ Cochez les cases au fur et à mesure de vos tests, et signalez-moi les bugs trou
 - [x] Glisser un prospect vers l'étape "Contrat signé" (🤝) le transforme bien en client (badge type + Client_Depuis renseigné), et la carte apparaît en haut de la colonne "Contrat signé"
 - [x] Glisser un client depuis "Contrat signé" vers une étape antérieure du pipeline (ex. Négociation) le fait **redevenir prospect** (badge type + Client_Depuis effacé)
 - [x] Glisser vers une étape "🚫 sans suite" arrête bien les relances (vérifier onglet Tâches de la fiche)
-- [ ] Un toast de confirmation s'affiche après le déplacement (y compris pour le retour en arrière client → prospect)
+- [x] Un toast de confirmation s'affiche après le déplacement (y compris pour le retour en arrière client → prospect)
 - [ ] Le déplacement échoue proprement (message d'erreur) si la connexion Grist est coupée
 
 ### Création
@@ -210,14 +210,6 @@ Cochez les cases au fur et à mesure de vos tests, et signalez-moi les bugs trou
 - [x] Supprimer une catégorie depuis Paramètres fonctionne
 - [x] "Enregistrer" persiste bien en base (CRM_Parametres, clé `categories_list`), synchronise la liste de choix native de la colonne `Categorie` dans Grist, et met à jour le filtre Catégorie du Kanban
 
-### Champ personnalisé
-- [ ] Ajouter un champ (Comptes/Contacts/Contrats/Tâches), types Texte/Nombre/Date/Case à cocher
-- [ ] Rejet propre si le nom de champ est vide ou déjà existant
-- [ ] Le champ apparaît bien dans la table Grist correspondante
-
-### Mapping des colonnes
-- [ ] Le tableau de correspondance champ ↔ table ↔ colonne Grist s'affiche correctement pour comptes/contacts/contrats/équipe
-
 ## 9. Cas limites / robustesse
 
 - [ ] Comportement correct avec 0 compte (tous les onglets, messages "vide" partout)
@@ -237,4 +229,6 @@ Cochez les cases au fur et à mesure de vos tests, et signalez-moi les bugs trou
 | 3 | Pipeline (Kanban) — Statut Client/Prospect | Le passage prospect → client ne fonctionnait que dans un sens (glisser vers "Contrat signé"). Aucun moyen de revenir en arrière automatiquement, et le réglage "masquer les clients depuis N jours" ne correspondait plus au besoin. | Mineur (demande produit) | ✅ Corrigé |
 | 4 | Fiche compte — Tags | Le champ Tag était en texte libre (valeurs incohérentes possibles) et la table CRM_Tags existait mais n'était jamais exploitée par le widget. Demande : passer Tag en choix unique géré depuis Paramètres, avec création à la volée depuis la fiche. | Mineur (demande produit) | ✅ Corrigé |
 | 5 | Fiche compte + Pipeline — Catégories | Le champ Catégorie était en texte libre et la table CRM_Categories existait mais n'était jamais exploitée. Demande : passer Categorie en choix unique géré depuis Paramètres (création à la volée depuis la fiche), et ajouter un filtre par Catégorie dans le Kanban. | Mineur (demande produit) | ✅ Corrigé |
+| 6 | Paramètres — Mapping des tables Grist | Le système de mapping vers des tables Grist existantes (`CRM_Configuration`) était inutilisable en pratique : les tables par défaut se créaient automatiquement dès le premier chargement sans jamais proposer de choix, et la table était même vide sur des documents existants. Le finir proprement (écran de premier lancement + éditeur de mapping) était disproportionné : retrait complet de la fonctionnalité (table, section Paramètres, GUIDE_MAPPING.md). | Mineur (décision produit) | ✅ Retiré |
+| 7 | Paramètres — Ajouter un champ personnalisé | Retrait de la section permettant d'ajouter une colonne à la volée à une table Grist depuis Paramètres (décision produit, dans la continuité du retrait du mapping). | Mineur (décision produit) | ✅ Retiré |
 | | | | | |
